@@ -70,6 +70,25 @@ add_libc_test(
 )
 
 add_libc_test(
+  pthread_once_test
+  SUITE
+    libc-pthread-tests
+  SRCS
+    pthread_once_test.cpp
+  DEPENDS
+    libc.hdr.pthread_macros
+    libc.hdr.types.pthread_t
+    libc.include.pthread
+    libc.src.__support.CPP.atomic
+    libc.src.__support.CPP.scope
+    libc.src.__support.threads.futex_utils
+    libc.src.pthread.pthread_create
+    libc.src.pthread.pthread_join
+    libc.src.pthread.pthread_once
+    libc.src.sched.sched_yield
+)
+
+add_libc_test(
   pthread_rwlockattr_test
   SUITE
     libc-pthread-tests
