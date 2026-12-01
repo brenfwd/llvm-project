@@ -19,7 +19,9 @@
 namespace LIBC_NAMESPACE_DECL {
 
 LLVM_LIBC_FUNCTION(void, srand, (unsigned int seed)) {
-  rand_next.store(seed, cpp::MemoryOrder::RELAXED);
+  // Zero is an absorbing state for the xorshift generators in rand(), so map
+  // seed 0 to the default seed 1.
+  rand_next.store(seed == 0 ? 1 : seed, cpp::MemoryOrder::RELAXED);
 }
 
 } // namespace LIBC_NAMESPACE_DECL
