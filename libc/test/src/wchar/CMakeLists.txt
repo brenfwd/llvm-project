@@ -217,6 +217,7 @@ add_libc_test(
   SRCS
     wcsncmp_test.cpp
   DEPENDS
+    libc.hdr.stdint_proxy
     libc.src.wchar.wcsncmp
 )
 
@@ -249,6 +250,7 @@ add_libc_test(
   SRCS
     wcscmp_test.cpp
   DEPENDS
+    libc.hdr.stdint_proxy
     libc.src.wchar.wcscmp
 )
 
@@ -259,6 +261,7 @@ add_libc_test(
   SRCS
     wcscoll_test.cpp
   DEPENDS
+    libc.hdr.stdint_proxy
     libc.src.wchar.wcscoll
 )
 
@@ -319,6 +322,7 @@ add_libc_test(
   SRCS
     wmemcmp_test.cpp
   DEPENDS
+    libc.hdr.stdint_proxy
     libc.src.wchar.wmemcmp
 )
 

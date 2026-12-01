@@ -12,6 +12,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "hdr/signal_macros.h"
+#include "hdr/stdint_proxy.h"
 #include "src/wchar/wcscoll.h"
 #include "test/UnitTest/Test.h"
 
@@ -133,6 +134,24 @@ TEST(LlvmLibcWcscollTest, AsciiVsNonAsciiTest) {
 
   result = LIBC_NAMESPACE::wcscoll(s3, s2);
   ASSERT_GT(result, 0);
+}
+
+TEST(LlvmLibcWcscollTest, ExtremeWcharValues) {
+  const wchar_t min_str[3] = {L'x', WCHAR_MIN, L'\0'};
+  const wchar_t ascii_str[3] = {L'x', L'a', L'\0'};
+  const wchar_t max_str[3] = {L'x', WCHAR_MAX, L'\0'};
+
+  EXPECT_EQ(LIBC_NAMESPACE::wcscoll(min_str, min_str), 0);
+  EXPECT_EQ(LIBC_NAMESPACE::wcscoll(max_str, max_str), 0);
+
+  EXPECT_LT(LIBC_NAMESPACE::wcscoll(min_str, max_str), 0);
+  EXPECT_GT(LIBC_NAMESPACE::wcscoll(max_str, min_str), 0);
+
+  EXPECT_LT(LIBC_NAMESPACE::wcscoll(min_str, ascii_str), 0);
+  EXPECT_GT(LIBC_NAMESPACE::wcscoll(ascii_str, min_str), 0);
+
+  EXPECT_LT(LIBC_NAMESPACE::wcscoll(ascii_str, max_str), 0);
+  EXPECT_GT(LIBC_NAMESPACE::wcscoll(max_str, ascii_str), 0);
 }
 
 #if defined(LIBC_ADD_NULL_CHECKS)

@@ -11,6 +11,7 @@
 ///
 //===----------------------------------------------------------------------===//
 
+#include "hdr/stdint_proxy.h"
 #include "src/wchar/wcscmp.h"
 #include "test/UnitTest/Test.h"
 
@@ -89,6 +90,24 @@ TEST(LlvmLibcWcscmpTest, StringArgumentSwapChangesSign) {
 
   result = LIBC_NAMESPACE::wcscmp(a, b);
   ASSERT_LT(result, 0);
+}
+
+TEST(LlvmLibcWcscmpTest, ExtremeWcharValues) {
+  const wchar_t min_str[3] = {L'x', WCHAR_MIN, L'\0'};
+  const wchar_t ascii_str[3] = {L'x', L'a', L'\0'};
+  const wchar_t max_str[3] = {L'x', WCHAR_MAX, L'\0'};
+
+  EXPECT_EQ(LIBC_NAMESPACE::wcscmp(min_str, min_str), 0);
+  EXPECT_EQ(LIBC_NAMESPACE::wcscmp(max_str, max_str), 0);
+
+  EXPECT_LT(LIBC_NAMESPACE::wcscmp(min_str, max_str), 0);
+  EXPECT_GT(LIBC_NAMESPACE::wcscmp(max_str, min_str), 0);
+
+  EXPECT_LT(LIBC_NAMESPACE::wcscmp(min_str, ascii_str), 0);
+  EXPECT_GT(LIBC_NAMESPACE::wcscmp(ascii_str, min_str), 0);
+
+  EXPECT_LT(LIBC_NAMESPACE::wcscmp(ascii_str, max_str), 0);
+  EXPECT_GT(LIBC_NAMESPACE::wcscmp(max_str, ascii_str), 0);
 }
 
 #if defined(LIBC_ADD_NULL_CHECKS)
