@@ -116,10 +116,13 @@ LIBC_INLINE int strfromfloat_convert(printf_core::Writer<overflow_mode> *writer,
 template <typename T>
 LIBC_INLINE int strfromfloat_impl(char *__restrict s, size_t n,
                                   const char *__restrict format, T fp) {
-  LIBC_ASSERT(s != nullptr);
+  // ISO C23 7.24.1.3 and 7.23.6.5 allow s to be null when n is zero. Pass a
+  // stack byte so Writer's buffer pointer stays non-null on zero-length writes.
+  LIBC_ASSERT(n == 0 || s != nullptr);
 
-  printf_core::Writer writer =
-      printf_core::make_drop_overflow_writer(s, (n > 0 ? n - 1 : 0));
+  char empty_buf = '\0';
+  printf_core::Writer writer = printf_core::make_drop_overflow_writer(
+      n > 0 ? s : &empty_buf, (n > 0 ? n - 1 : 0));
   int result = strfromfloat_convert(&writer, format, fp);
   if (result < 0)
     return result;
