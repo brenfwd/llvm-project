@@ -130,6 +130,12 @@ functions:
     arguments:
       - type: double[]
       - type: int
+  - name: l64a
+    standards:
+      - posix
+    return_type: char *
+    arguments:
+      - type: long
   - name: labs
     standards:
       - stdc
