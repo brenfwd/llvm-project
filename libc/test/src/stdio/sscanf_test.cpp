@@ -526,9 +526,25 @@ TEST(LlvmLibcSScanfTest, FloatConvMaxWidth) {
   EXPECT_EQ(ret_val, 1);
   EXPECT_FP_EQ(result, 0.0f);
 
+  result = -0x1.0p3f;
+
+  // 0x is a valid prefix, but not a valid number. This should be a matching
+  // failure and should not modify the values.
   ret_val = LIBC_NAMESPACE::sscanf("0x1", "%2f", &result);
+  EXPECT_EQ(ret_val, 0);
+  EXPECT_FP_EQ(result, -0x1.0p3f);
+
+  ret_val = LIBC_NAMESPACE::sscanf("-0x1", "%3f", &result);
+  EXPECT_EQ(ret_val, 0);
+  EXPECT_FP_EQ(result, -0x1.0p3f);
+
+  ret_val = LIBC_NAMESPACE::sscanf("0x1", "%3f", &result);
   EXPECT_EQ(ret_val, 1);
-  EXPECT_FP_EQ(result, 0.0f);
+  EXPECT_FP_EQ(result, 0x1.0p0f);
+
+  ret_val = LIBC_NAMESPACE::sscanf("-0x1", "%4f", &result);
+  EXPECT_EQ(ret_val, 1);
+  EXPECT_FP_EQ(result, -0x1.0p0f);
 
   ret_val = LIBC_NAMESPACE::sscanf("100e", "%4f", &result);
   EXPECT_EQ(ret_val, 0);
@@ -595,6 +611,52 @@ TEST(LlvmLibcSScanfTest, FloatConvNoWrite) {
 
   ret_val = LIBC_NAMESPACE::sscanf("Not a float", "%*f", &result);
   EXPECT_EQ(ret_val, 0);
+
+  ret_val = LIBC_NAMESPACE::sscanf("0x1", "%*2f", &result);
+  EXPECT_EQ(ret_val, 0);
+}
+
+TEST(LlvmLibcSScanfTest, FloatConvInvalidHexPrefix) {
+  constexpr float SENTINEL = 0x1.5p2f;
+  float result = SENTINEL;
+
+  EXPECT_EQ(LIBC_NAMESPACE::sscanf("0x", "%f", &result), 0);
+  EXPECT_FP_EQ(result, SENTINEL);
+
+  EXPECT_EQ(LIBC_NAMESPACE::sscanf("0X", "%e", &result), 0);
+  EXPECT_FP_EQ(result, SENTINEL);
+
+  EXPECT_EQ(LIBC_NAMESPACE::sscanf("-0x", "%g", &result), 0);
+  EXPECT_FP_EQ(result, SENTINEL);
+
+  EXPECT_EQ(LIBC_NAMESPACE::sscanf("+0X", "%a", &result), 0);
+  EXPECT_FP_EQ(result, SENTINEL);
+
+  EXPECT_EQ(LIBC_NAMESPACE::sscanf("0xz", "%f", &result), 0);
+  EXPECT_FP_EQ(result, SENTINEL);
+
+  EXPECT_EQ(LIBC_NAMESPACE::sscanf("0xz", "%a", &result), 0);
+  EXPECT_FP_EQ(result, SENTINEL);
+
+  EXPECT_EQ(LIBC_NAMESPACE::sscanf("0x.", "%f", &result), 0);
+  EXPECT_FP_EQ(result, SENTINEL);
+
+  EXPECT_EQ(LIBC_NAMESPACE::sscanf("0x.z", "%e", &result), 0);
+  EXPECT_FP_EQ(result, SENTINEL);
+
+  EXPECT_EQ(LIBC_NAMESPACE::sscanf("0x.p1", "%g", &result), 0);
+  EXPECT_FP_EQ(result, SENTINEL);
+
+  EXPECT_EQ(LIBC_NAMESPACE::sscanf("0x.p1", "%a", &result), 0);
+  EXPECT_FP_EQ(result, SENTINEL);
+
+  EXPECT_EQ(LIBC_NAMESPACE::sscanf("0xp1", "%a", &result), 0);
+  EXPECT_FP_EQ(result, SENTINEL);
+
+  char buffer[8] = "keep";
+  EXPECT_EQ(LIBC_NAMESPACE::sscanf("0xZZZ", "%f%7s", &result, buffer), 0);
+  EXPECT_FP_EQ(result, SENTINEL);
+  EXPECT_STREQ(buffer, "keep");
 }
 #endif
 

@@ -16,6 +16,9 @@
 #include "src/stdio/scanf_core/core_structs.h"
 #include "src/stdio/scanf_core/string_reader.h"
 
+#ifndef LIBC_COPT_SCANF_DISABLE_FLOAT
+#include "test/UnitTest/FPMatcher.h"
+#endif // LIBC_COPT_SCANF_DISABLE_FLOAT
 #include "test/UnitTest/Test.h"
 
 TEST(LlvmLibcScanfConverterTest, RawMatchBasic) {
@@ -290,3 +293,44 @@ TEST(LlvmLibcScanfConverterTest, ScansetConv) {
   ASSERT_EQ(LIBC_NAMESPACE::cpp::string_view(result, 1),
             LIBC_NAMESPACE::cpp::string_view("g", 1));
 }
+
+#ifndef LIBC_COPT_SCANF_DISABLE_FLOAT
+TEST(LlvmLibcScanfConverterTest, FloatConvHexPrefixUnreadExponent) {
+  constexpr float SENTINEL = 0x1.5p2f;
+
+  constexpr char INPUT_1[] = "0xp1";
+  LIBC_NAMESPACE::scanf_core::StringReader reader_1(INPUT_1, sizeof(INPUT_1));
+  float result = SENTINEL;
+  LIBC_NAMESPACE::scanf_core::FormatSection conv;
+  conv.has_conv = true;
+  conv.conv_name = 'a';
+  conv.output_ptr = &result;
+
+  EXPECT_EQ(LIBC_NAMESPACE::scanf_core::convert(&reader_1, conv),
+            static_cast<int>(LIBC_NAMESPACE::scanf_core::MATCHING_FAILURE));
+  EXPECT_FP_EQ(result, SENTINEL);
+  EXPECT_EQ(reader_1.chars_read(), size_t(2));
+
+  char rest[8] = {};
+  LIBC_NAMESPACE::scanf_core::FormatSection str_conv;
+  str_conv.has_conv = true;
+  str_conv.conv_name = 's';
+  str_conv.output_ptr = rest;
+  EXPECT_EQ(LIBC_NAMESPACE::scanf_core::convert(&reader_1, str_conv),
+            static_cast<int>(LIBC_NAMESPACE::scanf_core::READ_OK));
+  EXPECT_STREQ(rest, "p1");
+
+  constexpr char INPUT_2[] = "0x.p1";
+  LIBC_NAMESPACE::scanf_core::StringReader reader_2(INPUT_2, sizeof(INPUT_2));
+  conv.conv_name = 'f';
+  EXPECT_EQ(LIBC_NAMESPACE::scanf_core::convert(&reader_2, conv),
+            static_cast<int>(LIBC_NAMESPACE::scanf_core::MATCHING_FAILURE));
+  EXPECT_FP_EQ(result, SENTINEL);
+  EXPECT_EQ(reader_2.chars_read(), size_t(3));
+
+  rest[0] = '\0';
+  EXPECT_EQ(LIBC_NAMESPACE::scanf_core::convert(&reader_2, str_conv),
+            static_cast<int>(LIBC_NAMESPACE::scanf_core::READ_OK));
+  EXPECT_STREQ(rest, "p1");
+}
+#endif // LIBC_COPT_SCANF_DISABLE_FLOAT
