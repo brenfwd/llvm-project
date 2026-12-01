@@ -11,18 +11,25 @@
 ///
 //===----------------------------------------------------------------------===//
 
+#include "hdr/elf_proxy.h"
+#include "hdr/link_macros.h"
+#include "hdr/offsetof_macros.h"
 #include "hdr/signal_macros.h"
+#include "hdr/stdint_proxy.h"
 #include "hdr/time_macros.h"
 #include "hdr/types/clockid_t.h"
+#include "hdr/types/size_t.h"
 #include "hdr/types/struct_sigaction.h"
 #include "hdr/types/struct_timespec.h"
 #include "hdr/types/struct_timeval.h"
 #include "hdr/types/time_t.h"
+#include "src/__support/CPP/string_view.h"
 #include "src/__support/OSUtil/linux/vdso.h"
 #include "src/__support/OSUtil/syscall.h"
 #include "src/__support/macros/properties/architectures.h"
 #include "src/signal/raise.h"
 #include "src/signal/sigaction.h"
+#include "src/string/memory_utils/inline_memcpy.h"
 #include "test/UnitTest/ErrnoSetterMatcher.h"
 #include "test/UnitTest/Test.h"
 #include <linux/time_types.h>
@@ -190,3 +197,219 @@ TEST(LlvmLibcOSUtilVDSOTest, GetRandom) {
 }
 
 } // namespace LIBC_NAMESPACE_DECL
+
+namespace {
+
+struct VerdefEntry {
+  ElfW(Verdef) def;
+  ElfW(Verdaux) aux;
+};
+
+struct FakeVdsoElf {
+  ElfW(Ehdr) ehdr;
+  ElfW(Phdr) phdrs[3];
+  ElfW(Shdr) shdrs[2];
+  ElfW(Dyn) dyns[5];
+  ElfW(Sym) syms[3];
+  ElfW(Versym) versyms[3];
+  VerdefEntry verdefs[3];
+  char strtab[192];
+};
+
+} // namespace
+
+constexpr size_t CLOCK_GETTIME_SYM_IDX =
+    static_cast<size_t>(LIBC_NAMESPACE::vdso::VDSOSym::ClockGetTime);
+
+static void fake_clock_gettime() {}
+static void wrong_clock_gettime() {}
+
+static size_t append_str(char *buf, size_t offset,
+                         LIBC_NAMESPACE::cpp::string_view s) {
+  LIBC_NAMESPACE::inline_memcpy(buf + offset, s.data(), s.size());
+  buf[offset + s.size()] = '\0';
+  return s.size() + 1;
+}
+
+static FakeVdsoElf make_base_vdso() {
+  using LIBC_NAMESPACE::cpp::string_view;
+  using LIBC_NAMESPACE::vdso::Symbol;
+
+  FakeVdsoElf img = {};
+  img.ehdr.e_phoff = offsetof(FakeVdsoElf, phdrs);
+  img.ehdr.e_phnum = 2;
+  img.ehdr.e_shoff = offsetof(FakeVdsoElf, shdrs);
+  img.ehdr.e_shnum = 2;
+
+  img.phdrs[0].p_type = PT_LOAD;
+  img.phdrs[0].p_offset = 0;
+  img.phdrs[0].p_vaddr = 0;
+  img.phdrs[1].p_type = PT_DYNAMIC;
+  img.phdrs[1].p_offset = offsetof(FakeVdsoElf, dyns);
+
+  img.shdrs[1].sh_type = SHT_DYNSYM;
+  img.shdrs[1].sh_size = 2 * sizeof(ElfW(Sym));
+  img.shdrs[1].sh_entsize = sizeof(ElfW(Sym));
+
+  Symbol target_sym(CLOCK_GETTIME_SYM_IDX);
+  size_t off = 1;
+  size_t sym_name_off = off;
+  off += append_str(img.strtab, off, target_sym.name());
+  size_t ver_name_off = off;
+  off += append_str(img.strtab, off, target_sym.version());
+  size_t other_ver_off = off;
+  off += append_str(img.strtab, off, string_view("LINUX_0.0"));
+  size_t base_name_off = off;
+  append_str(img.strtab, off, string_view("linux-vdso.so.1"));
+
+  img.dyns[0].d_tag = DT_STRTAB;
+  img.dyns[0].d_un.d_ptr = offsetof(FakeVdsoElf, strtab);
+  img.dyns[1].d_tag = DT_SYMTAB;
+  img.dyns[1].d_un.d_ptr = offsetof(FakeVdsoElf, syms);
+  img.dyns[2].d_tag = DT_VERSYM;
+  img.dyns[2].d_un.d_ptr = offsetof(FakeVdsoElf, versyms);
+  img.dyns[3].d_tag = DT_VERDEF;
+  img.dyns[3].d_un.d_ptr = offsetof(FakeVdsoElf, verdefs);
+  img.dyns[4].d_tag = DT_NULL;
+
+  img.syms[1].st_name = static_cast<ElfW(Word)>(sym_name_off);
+  img.syms[1].st_shndx = 1;
+  img.versyms[1] = 3;
+
+  img.verdefs[0].def.vd_version = 1;
+  img.verdefs[0].def.vd_flags = VER_FLG_BASE;
+  img.verdefs[0].def.vd_ndx = 1;
+  img.verdefs[0].def.vd_cnt = 1;
+  img.verdefs[0].def.vd_aux = offsetof(VerdefEntry, aux);
+  img.verdefs[0].def.vd_next = sizeof(VerdefEntry);
+  img.verdefs[0].aux.vda_name = static_cast<ElfW(Word)>(base_name_off);
+
+  img.verdefs[1].def.vd_version = 1;
+  img.verdefs[1].def.vd_flags = 0;
+  img.verdefs[1].def.vd_ndx = 2;
+  img.verdefs[1].def.vd_cnt = 1;
+  img.verdefs[1].def.vd_aux = offsetof(VerdefEntry, aux);
+  img.verdefs[1].def.vd_next = sizeof(VerdefEntry);
+  img.verdefs[1].aux.vda_name = static_cast<ElfW(Word)>(other_ver_off);
+
+  img.verdefs[2].def.vd_version = 1;
+  img.verdefs[2].def.vd_flags = 0;
+  img.verdefs[2].def.vd_ndx = 3;
+  img.verdefs[2].def.vd_cnt = 1;
+  img.verdefs[2].def.vd_aux = offsetof(VerdefEntry, aux);
+  img.verdefs[2].def.vd_next = 0;
+  img.verdefs[2].aux.vda_name = static_cast<ElfW(Word)>(ver_name_off);
+
+  return img;
+}
+
+TEST(LlvmLibcOSUtilVDSOTest, DynamicBeforeLoadResolvesSymbol) {
+  using LIBC_NAMESPACE::vdso::Symbol;
+
+  alignas(ElfW(Addr)) FakeVdsoElf img = make_base_vdso();
+  uintptr_t base = reinterpret_cast<uintptr_t>(&img);
+  uintptr_t target = reinterpret_cast<uintptr_t>(&fake_clock_gettime);
+  img.syms[1].st_value = static_cast<ElfW(Addr)>(target - base);
+
+  // Place PT_DYNAMIC before PT_LOAD in the program header table.
+  ElfW(Phdr) load_phdr = img.phdrs[0];
+  img.phdrs[0] = img.phdrs[1];
+  img.phdrs[1] = load_phdr;
+
+  Symbol::VDSOArray cache{};
+  Symbol::populate_cache(base, cache);
+  EXPECT_EQ(cache[CLOCK_GETTIME_SYM_IDX],
+            reinterpret_cast<void *>(&fake_clock_gettime));
+}
+
+TEST(LlvmLibcOSUtilVDSOTest, ZeroLoadBiasResolvesSymbol) {
+  using LIBC_NAMESPACE::vdso::Symbol;
+
+  alignas(ElfW(Addr)) FakeVdsoElf img = make_base_vdso();
+  uintptr_t base = reinterpret_cast<uintptr_t>(&img);
+  img.phdrs[0].p_vaddr = static_cast<ElfW(Addr)>(base);
+  img.dyns[0].d_un.d_ptr += base;
+  img.dyns[1].d_un.d_ptr += base;
+  img.dyns[2].d_un.d_ptr += base;
+  img.dyns[3].d_un.d_ptr += base;
+  img.syms[1].st_value = reinterpret_cast<ElfW(Addr)>(&fake_clock_gettime);
+
+  Symbol::VDSOArray cache{};
+  Symbol::populate_cache(base, cache);
+  EXPECT_EQ(cache[CLOCK_GETTIME_SYM_IDX],
+            reinterpret_cast<void *>(&fake_clock_gettime));
+}
+
+TEST(LlvmLibcOSUtilVDSOTest, FirstLoadSegmentDeterminesLoadBias) {
+  using LIBC_NAMESPACE::vdso::Symbol;
+
+  alignas(ElfW(Addr)) FakeVdsoElf img = make_base_vdso();
+  uintptr_t base = reinterpret_cast<uintptr_t>(&img);
+  uintptr_t target = reinterpret_cast<uintptr_t>(&fake_clock_gettime);
+  img.syms[1].st_value = static_cast<ElfW(Addr)>(target - base);
+
+  // Place PT_DYNAMIC after two PT_LOAD segments with distinct load biases.
+  img.ehdr.e_phnum = 3;
+  img.phdrs[2] = img.phdrs[1];
+  img.phdrs[1].p_type = PT_LOAD;
+  img.phdrs[1].p_offset = 0x1000;
+  img.phdrs[1].p_vaddr = 0x2000;
+
+  Symbol::VDSOArray cache{};
+  Symbol::populate_cache(base, cache);
+  EXPECT_EQ(cache[CLOCK_GETTIME_SYM_IDX],
+            reinterpret_cast<void *>(&fake_clock_gettime));
+}
+
+TEST(LlvmLibcOSUtilVDSOTest, VerdefLoopTerminatesAndMatchesVersion) {
+  using LIBC_NAMESPACE::vdso::Symbol;
+
+  alignas(ElfW(Addr)) FakeVdsoElf img = make_base_vdso();
+  uintptr_t base = reinterpret_cast<uintptr_t>(&img);
+  img.syms[1].st_value = static_cast<ElfW(Addr)>(
+      reinterpret_cast<uintptr_t>(&wrong_clock_gettime) - base);
+
+  // Unmatched version identifier reaches vd_next == 0 and terminates.
+  img.versyms[1] = 99;
+  Symbol::VDSOArray cache{};
+  Symbol::populate_cache(base, cache);
+  EXPECT_EQ(cache[CLOCK_GETTIME_SYM_IDX], nullptr);
+
+  // Local version index (VER_NDX_LOCAL == 0) reaches vd_next == 0 and
+  // terminates.
+  img.versyms[1] = 0;
+  Symbol::populate_cache(base, cache);
+  EXPECT_EQ(cache[CLOCK_GETTIME_SYM_IDX], nullptr);
+
+  // VER_FLG_BASE entry sitting at the end of Verdef (vd_next == 0) terminates.
+  img.versyms[1] = 1;
+  img.verdefs[2].def.vd_flags = VER_FLG_BASE;
+  img.verdefs[2].def.vd_ndx = 1;
+  img.verdefs[2].def.vd_next = 0;
+  Symbol::populate_cache(base, cache);
+  EXPECT_EQ(cache[CLOCK_GETTIME_SYM_IDX], nullptr);
+
+  // Restore Verdef[2] and verify hidden-bit version matching skips the wrong
+  // version and selects the matching entry.
+  img = make_base_vdso();
+  img.shdrs[1].sh_size = 3 * sizeof(ElfW(Sym));
+  img.syms[1].st_value = static_cast<ElfW(Addr)>(
+      reinterpret_cast<uintptr_t>(&wrong_clock_gettime) - base);
+  img.versyms[1] = static_cast<ElfW(Versym)>(0x8000u | 2u);
+  img.syms[2] = img.syms[1];
+  img.syms[2].st_value = static_cast<ElfW(Addr)>(
+      reinterpret_cast<uintptr_t>(&fake_clock_gettime) - base);
+  img.versyms[2] = static_cast<ElfW(Versym)>(0x8000u | 3u);
+  Symbol::populate_cache(base, cache);
+  EXPECT_EQ(cache[CLOCK_GETTIME_SYM_IDX],
+            reinterpret_cast<void *>(&fake_clock_gettime));
+}
+
+TEST(LlvmLibcOSUtilVDSOTest, NullAddressClearsCache) {
+  using LIBC_NAMESPACE::vdso::Symbol;
+
+  Symbol::VDSOArray cache{};
+  cache[CLOCK_GETTIME_SYM_IDX] = reinterpret_cast<void *>(&fake_clock_gettime);
+  Symbol::populate_cache(0, cache);
+  EXPECT_EQ(cache[CLOCK_GETTIME_SYM_IDX], nullptr);
+}

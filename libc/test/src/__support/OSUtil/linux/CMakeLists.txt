@@ -22,6 +22,11 @@ add_libc_test(
   DEPENDS
     libc.src.__support.OSUtil.linux.vdso
     libc.src.__support.OSUtil.osutil
+    libc.hdr.elf_proxy
+    libc.hdr.link_macros
+    libc.hdr.offsetof_macros
+    libc.hdr.stdint_proxy
+    libc.hdr.types.size_t
     libc.hdr.types.struct_sigaction
     libc.hdr.types.struct_timeval
     libc.hdr.types.struct_timespec
@@ -29,6 +34,8 @@ add_libc_test(
     libc.hdr.types.time_t
     libc.hdr.time_macros
     libc.hdr.signal_macros
+    libc.src.__support.CPP.string_view
     libc.src.signal.sigaction
     libc.src.signal.raise
+    libc.src.string.memory_utils.inline_memcpy
 )
