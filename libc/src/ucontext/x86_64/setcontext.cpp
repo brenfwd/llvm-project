@@ -47,8 +47,12 @@ __attribute__((naked)) LLVM_LIBC_FUNCTION(int, setcontext,
       syscall
       popq %%rdi # Restore ucp
 
-      # Restore floating point state
-      fxrstorq %c[fpregs_mem](%%rdi)
+      # Restore floating point state if uc_mcontext.fpregs is non-null
+      movq %c[fpregs](%%rdi), %%rax
+      testq %%rax, %%rax
+      jz 1f
+      fxrstorq (%%rax)
+      1:
 
       # Restore other general purpose registers
       mov %c[r8](%%rdi), %%r8
@@ -94,7 +98,7 @@ __attribute__((naked)) LLVM_LIBC_FUNCTION(int, setcontext,
       [rcx] "i"(__builtin_offsetof(ucontext_t, uc_mcontext.gregs[REG_RCX])),
       [rsp] "i"(__builtin_offsetof(ucontext_t, uc_mcontext.gregs[REG_RSP])),
       [rip] "i"(__builtin_offsetof(ucontext_t, uc_mcontext.gregs[REG_RIP])),
-      [fpregs_mem] "i"(__builtin_offsetof(ucontext_t, __fpregs_mem)),
+      [fpregs] "i"(__builtin_offsetof(ucontext_t, uc_mcontext.fpregs)),
       [sigmask] "i"(__builtin_offsetof(ucontext_t, uc_sigmask))
       : "memory", "rcx", "r11");
 }
