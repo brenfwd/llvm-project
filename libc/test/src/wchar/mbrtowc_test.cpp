@@ -13,13 +13,17 @@
 
 #include "hdr/errno_macros.h"
 #include "hdr/types/mbstate_t.h"
+#include "hdr/types/size_t.h"
 #include "hdr/types/wchar_t.h"
 #include "src/__support/wchar/mbstate.h"
 #include "src/string/memset.h"
 #include "src/wchar/mbrtowc.h"
 #include "test/UnitTest/ErrnoCheckingTest.h"
+#include "test/UnitTest/ErrnoSetterMatcher.h"
 #include "test/UnitTest/Test.h"
 
+using LIBC_NAMESPACE::testing::ErrnoSetterMatcher::Fails;
+using LIBC_NAMESPACE::testing::ErrnoSetterMatcher::Succeeds;
 using LlvmLibcMBRToWCTest = LIBC_NAMESPACE::testing::ErrnoCheckingTest;
 
 TEST_F(LlvmLibcMBRToWCTest, OneByte) {
@@ -184,15 +188,24 @@ TEST_F(LlvmLibcMBRToWCTest, NullString) {
   mbstate_t mb;
   LIBC_NAMESPACE::memset(&mb, 0, sizeof(mbstate_t));
   // reading on nullptr should return 0
-  size_t n = LIBC_NAMESPACE::mbrtowc(dest, nullptr, 2, &mb);
-  ASSERT_EQ(static_cast<int>(n), 0);
-  ASSERT_TRUE(dest[0] == L'O');
-  ASSERT_ERRNO_SUCCESS();
+  ASSERT_THAT(LIBC_NAMESPACE::mbrtowc(dest, nullptr, 2, &mb),
+              Succeeds<size_t>(0));
+  EXPECT_EQ(dest[0], L'O');
   // reading a null terminator should return 0
   const char *ch = "\0";
-  n = LIBC_NAMESPACE::mbrtowc(dest, ch, 1, &mb);
-  ASSERT_EQ(static_cast<int>(n), 0);
-  ASSERT_ERRNO_SUCCESS();
+  ASSERT_THAT(LIBC_NAMESPACE::mbrtowc(dest, ch, 1, &mb), Succeeds<size_t>(0));
+
+  // nullptr on an incomplete conversion state is equivalent to
+  // mbrtowc(nullptr, "", 1, &mb), which fails with EILSEQ and resets mb.
+  const char lead = static_cast<char>(0xC2);
+  ASSERT_THAT(LIBC_NAMESPACE::mbrtowc(dest, &lead, 1, &mb),
+              Succeeds<size_t>(static_cast<size_t>(-2)));
+  dest[0] = L'Z';
+  ASSERT_THAT(LIBC_NAMESPACE::mbrtowc(dest, nullptr, 0, &mb),
+              Fails<size_t>(EILSEQ, static_cast<size_t>(-1)));
+  EXPECT_EQ(dest[0], L'Z');
+  ASSERT_THAT(LIBC_NAMESPACE::mbrtowc(dest, "A", 1, &mb), Succeeds<size_t>(1));
+  EXPECT_EQ(dest[0], L'A');
 }
 
 TEST_F(LlvmLibcMBRToWCTest, NullDest) {
