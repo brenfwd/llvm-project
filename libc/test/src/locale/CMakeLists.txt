@@ -18,6 +18,23 @@ add_libc_test(
 )
 
 add_libc_test(
+  duplocale_test
+  SUITE
+    libc-locale-tests
+  SRCS
+    duplocale_test.cpp
+  DEPENDS
+    libc.hdr.locale_macros
+    libc.hdr.types.locale_t
+    libc.src.__support.CPP.scope
+    libc.src.locale.duplocale
+    libc.src.locale.freelocale
+    libc.src.locale.newlocale
+    libc.src.locale.uselocale
+    libc.test.UnitTest.ErrnoCheckingTest
+)
+
+add_libc_test(
   localeconv_test
   SUITE
     libc-locale-tests
