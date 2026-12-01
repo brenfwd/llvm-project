@@ -100,9 +100,10 @@ LIBC_INLINE RoundDirection get_round_direction(int last_digit, bool truncated,
 template <typename T>
 LIBC_INLINE constexpr cpp::enable_if_t<cpp::is_integral_v<T> || is_big_int_v<T>,
                                        bool>
-zero_after_digits(int32_t base_2_exp, int32_t digits_after_point, T mantissa,
+zero_after_digits(int32_t base_2_exp, int64_t digits_after_point, T mantissa,
                   const int32_t mant_width) {
-  const int32_t required_twos = -base_2_exp - digits_after_point - 1;
+  const int64_t required_twos =
+      -static_cast<int64_t>(base_2_exp) - digits_after_point - 1;
   // Add 8 to mant width since this is a loose bound.
   const bool has_trailing_zeros =
       required_twos <= 0 ||
@@ -130,14 +131,14 @@ public:
                                      size_t total_digits) {
     // The pattern is (spaces) (sign) (zeroes), but only one of spaces and
     // zeroes can be written, and only if the padding amount is positive.
-    int padding_amount =
-        static_cast<int>(min_width - total_digits - (sign_char > 0 ? 1 : 0));
-    if (left_justified || padding_amount < 0) {
+    const size_t unpadded_len = total_digits + (sign_char > 0 ? 1 : 0);
+    if (left_justified || min_width <= unpadded_len) {
       if (sign_char > 0) {
         RET_IF_RESULT_NEGATIVE(writer->write(sign_char));
       }
       return 0;
     }
+    const size_t padding_amount = min_width - unpadded_len;
     if (!leading_zeroes) {
       RET_IF_RESULT_NEGATIVE(writer->write(CharT{' '}, padding_amount));
     }
@@ -154,10 +155,10 @@ public:
                                       size_t total_digits) {
     // If and only if the conversion is left justified, there may be trailing
     // spaces.
-    int padding_amount =
-        static_cast<int>(min_width - total_digits - (sign_char > 0 ? 1 : 0));
-    if (left_justified && padding_amount > 0) {
-      RET_IF_RESULT_NEGATIVE(writer->write(CharT{' '}, padding_amount));
+    const size_t unpadded_len = total_digits + (sign_char > 0 ? 1 : 0);
+    if (left_justified && min_width > unpadded_len) {
+      RET_IF_RESULT_NEGATIVE(
+          writer->write(CharT{' '}, min_width - unpadded_len));
     }
     return 0;
   }
@@ -500,10 +501,9 @@ public:
 // https://doi.org/10.1145/3360595
 template <typename T, OverflowMode mode, typename CharT,
           cpp::enable_if_t<cpp::is_floating_point_v<T>, int> = 0>
-LIBC_INLINE int
-convert_finite_float_decimal_typed(Writer<mode, CharT> *writer,
-                                   const FormatSection<CharT> &to_conv,
-                                   fputil::FPBits<T> float_bits) {
+LIBC_INLINE int convert_finite_float_decimal_typed(
+    Writer<mode, CharT> *writer, const FormatSection<CharT> &to_conv,
+    fputil::FPBits<T> float_bits, int64_t override_precision = -1) {
   // signed because later we use -FRACTION_LEN
   constexpr int32_t FRACTION_LEN = fputil::FPBits<T>::FRACTION_LEN;
   int exponent = float_bits.get_explicit_exponent();
@@ -519,7 +519,11 @@ convert_finite_float_decimal_typed(Writer<mode, CharT> *writer,
     sign_char = CharT{' '};
 
   // If to_conv doesn't specify a precision, the precision defaults to 6.
-  const unsigned int precision = to_conv.precision < 0 ? 6 : to_conv.precision;
+  const uint32_t precision =
+      override_precision >= 0
+          ? static_cast<uint32_t>(override_precision)
+          : static_cast<uint32_t>(to_conv.precision < 0 ? 6
+                                                        : to_conv.precision);
   bool has_decimal_point =
       (precision > 0) || ((to_conv.flags & FormatFlags::ALTERNATE_FORM) != 0);
 
@@ -594,7 +598,7 @@ convert_finite_float_decimal_typed(Writer<mode, CharT> *writer,
         }
         RoundDirection round;
         const bool truncated = !zero_after_digits(
-            exponent - FRACTION_LEN, precision,
+            exponent - FRACTION_LEN, static_cast<int64_t>(precision),
             float_bits.get_explicit_mantissa(), FRACTION_LEN);
         round = get_round_direction(last_digit, truncated, float_bits.sign());
 
@@ -758,9 +762,11 @@ convert_finite_float_dec_exp_typed(Writer<mode, CharT> *writer,
     // If it's still not truncated and there are digits below the decimal point
     if (!truncated && exponent - FRACTION_LEN < 0) {
       // Use the formula from %f.
-      truncated = !zero_after_digits(
-          exponent - FRACTION_LEN, precision - final_exponent,
-          float_bits.get_explicit_mantissa(), FRACTION_LEN);
+      truncated =
+          !zero_after_digits(exponent - FRACTION_LEN,
+                             static_cast<int64_t>(precision) -
+                                 static_cast<int64_t>(final_exponent),
+                             float_bits.get_explicit_mantissa(), FRACTION_LEN);
     }
   }
   round = get_round_direction(last_digit, truncated, float_bits.sign());
@@ -1006,9 +1012,11 @@ convert_finite_float_dec_auto_typed(Writer<mode, CharT> *writer,
     // If it's still not truncated and there are digits below the decimal point
     if (!truncated && exponent - FRACTION_LEN < 0) {
       // Use the formula from %f.
-      truncated = !zero_after_digits(
-          exponent - FRACTION_LEN, exp_precision - base_10_exp,
-          float_bits.get_explicit_mantissa(), FRACTION_LEN);
+      truncated =
+          !zero_after_digits(exponent - FRACTION_LEN,
+                             static_cast<int64_t>(exp_precision) -
+                                 static_cast<int64_t>(base_10_exp),
+                             float_bits.get_explicit_mantissa(), FRACTION_LEN);
     }
   }
 
@@ -1079,13 +1087,12 @@ convert_finite_float_dec_auto_typed(Writer<mode, CharT> *writer,
 
   // if P > X >= -4, the conversion is with style f (or F) and precision equals
   //  P - (X + 1).
-  if (static_cast<int>(init_precision) > base_10_exp && base_10_exp >= -4) {
-    FormatSection<CharT> new_conv = to_conv;
-    const int conv_precision = init_precision - (base_10_exp + 1);
+  if (static_cast<int64_t>(init_precision) > base_10_exp && base_10_exp >= -4) {
+    const int64_t conv_precision = static_cast<int64_t>(init_precision) -
+                                   (static_cast<int64_t>(base_10_exp) + 1);
+    int64_t final_precision = conv_precision;
 
-    if ((to_conv.flags & FormatFlags::ALTERNATE_FORM) != 0) {
-      new_conv.precision = conv_precision;
-    } else {
+    if ((to_conv.flags & FormatFlags::ALTERNATE_FORM) == 0) {
       // If alt form isn't set, then we need to determine the number of trailing
       // zeroes and set the precision such that they are removed.
 
@@ -1106,35 +1113,37 @@ convert_finite_float_dec_auto_typed(Writer<mode, CharT> *writer,
                              |   |
        base_10_exp + 1 = 2 --+   +--- trailing_zeroes = 11
       */
-      int trimmed_precision = static_cast<int>(
-          digits_checked - (base_10_exp + 1) - trailing_zeroes);
+      int64_t trimmed_precision = static_cast<int64_t>(digits_checked) -
+                                  (static_cast<int64_t>(base_10_exp) + 1) -
+                                  static_cast<int64_t>(trailing_zeroes);
       if (trimmed_precision < 0) {
         trimmed_precision = 0;
       }
-      new_conv.precision = (trimmed_precision > conv_precision)
-                               ? conv_precision
-                               : trimmed_precision;
+      if (trimmed_precision < final_precision) {
+        final_precision = trimmed_precision;
+      }
     }
 
-    return convert_finite_float_decimal_typed<T>(writer, new_conv, float_bits);
+    return convert_finite_float_decimal_typed<T>(writer, to_conv, float_bits,
+                                                 final_precision);
   } else {
     // otherwise, the conversion is with style e (or E) and precision equals
     // P - 1
-    const int conv_precision = init_precision - 1;
+    const int64_t conv_precision = static_cast<int64_t>(init_precision) - 1;
     FormatSection<CharT> new_conv = to_conv;
     if ((to_conv.flags & FormatFlags::ALTERNATE_FORM) != 0) {
-      new_conv.precision = conv_precision;
+      new_conv.precision = static_cast<int>(conv_precision);
     } else {
       // If alt form isn't set, then we need to determine the number of trailing
       // zeroes and set the precision such that they are removed.
-      int trimmed_precision =
-          static_cast<int>(digits_checked - 1 - trailing_zeroes);
+      int64_t trimmed_precision = static_cast<int64_t>(digits_checked) - 1 -
+                                  static_cast<int64_t>(trailing_zeroes);
       if (trimmed_precision < 0) {
         trimmed_precision = 0;
       }
-      new_conv.precision = (trimmed_precision > conv_precision)
-                               ? conv_precision
-                               : trimmed_precision;
+      new_conv.precision = static_cast<int>((trimmed_precision > conv_precision)
+                                                ? conv_precision
+                                                : trimmed_precision);
     }
     return convert_finite_float_dec_exp_typed<T>(writer, new_conv, float_bits);
   }
