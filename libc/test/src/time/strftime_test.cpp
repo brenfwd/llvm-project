@@ -11,6 +11,7 @@
 ///
 //===----------------------------------------------------------------------===//
 
+#include "hdr/limits_macros.h"
 #include "hdr/types/struct_tm.h"
 #include "src/__support/CPP/array.h"
 #include "src/__support/integer_to_string.h"
@@ -2399,3 +2400,129 @@ TEST(LlvmLibcStrftimeTest, BufferTooSmall) {
       LIBC_NAMESPACE::strftime(small_buffer, sizeof(small_buffer), "%F", &time);
   EXPECT_EQ(written, size_t{0});
 }
+
+TEST(LlvmLibcStrftimeTest, NegativeYearAndHour) {
+  char buffer[128];
+  size_t written = 0;
+
+  // Year -5 (-1905 + 1900): %y and %g normalize -5 % 100 into [00, 99] -> 95;
+  // %I normalizes -13 % 12 (-1) into [01, 12] -> 11.
+  struct tm t = {};
+  t.tm_hour = -13;
+  t.tm_mday = 15;
+  t.tm_year = -1905;
+  t.tm_yday = 165;
+  written =
+      LIBC_NAMESPACE::strftime(buffer, sizeof(buffer), "%Y|%C|%y|%G|%g|%I", &t);
+  EXPECT_STREQ_LEN(written, buffer, "-005|00|95|-005|95|11");
+
+  t = {};
+  t.tm_hour = -12;
+  written = LIBC_NAMESPACE::strftime(buffer, sizeof(buffer), "%I", &t);
+  EXPECT_STREQ_LEN(written, buffer, "12");
+}
+
+TEST(LlvmLibcStrftimeTest, ExtremeYears) {
+  if constexpr (INT_MAX == 2147483647) {
+    char buffer[128];
+    size_t written = 0;
+
+    // INT_MAX + 1900 = 2147485547; yday=100 (Wed) is in ISO week 15.
+    struct tm t = {};
+    t.tm_mday = 1;
+    t.tm_year = INT_MAX;
+    t.tm_wday = 3;
+    t.tm_yday = 100;
+    written = LIBC_NAMESPACE::strftime(buffer, sizeof(buffer),
+                                       "%Y|%C|%y|%F|%G|%g|%V", &t);
+    EXPECT_STREQ_LEN(written, buffer,
+                     "2147485547|21474855|47|2147485547-01-01|2147485547|47|"
+                     "15");
+
+    // 2147481800 + 1900 = 2147483700 (non-leap); Dec 31 (Wed) rolls into W01
+    // of 2147483701.
+    t = {};
+    t.tm_year = 2147481800;
+    t.tm_wday = 3;
+    t.tm_yday = 364;
+    written = LIBC_NAMESPACE::strftime(buffer, sizeof(buffer), "%G-W%V", &t);
+    EXPECT_STREQ_LEN(written, buffer, "2147483701-W01");
+
+    // INT_MIN + 1900 = -2147481748; Jan 1 is Sun (wday=0), falling in ISO week
+    // 52 of -2147481749 (non-leap year ending on Sunday).
+    t = {};
+    t.tm_year = INT_MIN;
+    written = LIBC_NAMESPACE::strftime(buffer, sizeof(buffer),
+                                       "%Y|%C|%y|%G|%g|%V", &t);
+    EXPECT_STREQ_LEN(written, buffer,
+                     "-2147481748|-21474817|52|-2147481749|51|52");
+  }
+}
+
+TEST(LlvmLibcStrftimeTest, ExtremeDayOfYearAndWeekday) {
+  if constexpr (INT_MAX == 2147483647) {
+    char buffer[128];
+    size_t written = 0;
+
+    struct tm t = {};
+    t.tm_year = 125;
+    t.tm_yday = INT_MAX;
+    written =
+        LIBC_NAMESPACE::strftime(buffer, sizeof(buffer), "%j|%U|%W|%G-W%V", &t);
+    EXPECT_STREQ_LEN(written, buffer,
+                     "2147483648|306783379|306783378|2026-W01");
+
+    t = {};
+    t.tm_year = 125;
+    t.tm_yday = INT_MIN;
+    written =
+        LIBC_NAMESPACE::strftime(buffer, sizeof(buffer), "%j|%U|%W|%G-W%V", &t);
+    EXPECT_STREQ_LEN(written, buffer,
+                     "-2147483647|-306783377|-306783378|2024-W52");
+
+    // INT_MIN % 7 == -2 -> normalized weekday 5 (Friday); yday=10 puts the
+    // most recent Sunday at yday=5 and Monday at yday=6 -> week 01 for both.
+    t = {};
+    t.tm_wday = INT_MIN;
+    t.tm_yday = 10;
+    written = LIBC_NAMESPACE::strftime(buffer, sizeof(buffer), "%U|%W", &t);
+    EXPECT_STREQ_LEN(written, buffer, "01|01");
+  }
+}
+
+TEST(LlvmLibcStrftimeTest, ExtremeHourAndMonth) {
+  if constexpr (INT_MAX == 2147483647) {
+    char buffer[128];
+    size_t written = 0;
+
+    struct tm t = {};
+    t.tm_hour = INT_MAX;
+    t.tm_mon = INT_MAX;
+    written = LIBC_NAMESPACE::strftime(buffer, sizeof(buffer), "%I|%m", &t);
+    EXPECT_STREQ_LEN(written, buffer, "07|2147483648");
+
+    t = {};
+    t.tm_hour = INT_MIN;
+    written = LIBC_NAMESPACE::strftime(buffer, sizeof(buffer), "%I", &t);
+    EXPECT_STREQ_LEN(written, buffer, "04");
+  }
+}
+
+#if defined(__linux__)
+TEST(LlvmLibcStrftimeTest, ExtremeTimezoneOffset) {
+  if constexpr (LONG_MAX == 9223372036854775807L) {
+    char buffer[128];
+    size_t written = 0;
+
+    struct tm t = {};
+    t.tm_gmtoff = LONG_MAX;
+    written = LIBC_NAMESPACE::strftime(buffer, sizeof(buffer), "%z", &t);
+    EXPECT_STREQ_LEN(written, buffer, "+256204778801521530");
+
+    t = {};
+    t.tm_gmtoff = LONG_MIN;
+    written = LIBC_NAMESPACE::strftime(buffer, sizeof(buffer), "%z", &t);
+    EXPECT_STREQ_LEN(written, buffer, "-256204778801521530");
+  }
+}
+#endif // __linux__

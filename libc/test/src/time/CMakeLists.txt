@@ -324,6 +324,7 @@ add_libc_test(
   SRCS
     strftime_test.cpp
   DEPENDS
+    libc.hdr.limits_macros
     libc.hdr.types.struct_tm
     libc.src.time.strftime
 )
