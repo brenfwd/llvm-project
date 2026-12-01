@@ -31,6 +31,16 @@ add_libc_test(
 )
 
 add_libc_test(
+  limits_test
+  SUITE
+    libc-include-tests
+  SRCS
+    limits_test.cpp
+  DEPENDS
+    libc.include.llvm-libc-macros.limits_macros
+)
+
+add_libc_test(
   unistd_macros_test
   SUITE
     libc-include-tests
