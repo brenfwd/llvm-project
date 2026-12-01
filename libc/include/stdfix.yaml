@@ -173,7 +173,7 @@ functions:
       - stdc_ext
     return_type: long accum
     arguments:
-      - type: uint_ulr_t
+      - type: int_lk_t
     guard: LIBC_COMPILER_HAS_FIXED_POINT
   - name: ulkbits
     standards:
