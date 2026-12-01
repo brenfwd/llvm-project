@@ -678,16 +678,46 @@ if(LLVM_LIBC_FULL_BUILD AND LIBC_TEST_SUBPROCESS_TESTS)
       libc.src.stdlib.quick_exit
   )
 
+  set(system_test_copts "")
+  set(system_test_deps
+    libc.hdr.sys_wait_macros
+    libc.src.stdlib.system
+    libc.test.UnitTest.ErrnoCheckingTest
+  )
+  if("libc.src.pthread.pthread_create" IN_LIST TARGET_LLVMLIBC_ENTRYPOINTS)
+    libc_add_definition(system_test_copts "LIBC_COPT_SYSTEM_TEST_CONCURRENT")
+    list(APPEND system_test_deps
+      libc.hdr.errno_macros
+      libc.hdr.signal_macros
+      libc.hdr.types.pthread_t
+      libc.hdr.types.ssize_t
+      libc.hdr.types.struct_sigaction
+      libc.src.__support.CPP.atomic
+      libc.src.__support.CPP.scope
+      libc.src.__support.CPP.stringstream
+      libc.src.__support.libc_errno
+      libc.src.pthread.pthread_create
+      libc.src.pthread.pthread_join
+      libc.src.signal.raise
+      libc.src.signal.sigaction
+      libc.src.unistd.close
+      libc.src.unistd.pipe
+      libc.src.unistd.read
+      libc.src.unistd.write
+      libc.test.UnitTest.ErrnoSetterMatcher
+    )
+  endif()
+
   add_libc_test(
     system_test
     SUITE
       libc-stdlib-tests
     SRCS
       system_test.cpp
+    COMPILE_OPTIONS
+      ${system_test_copts}
     DEPENDS
-      libc.hdr.sys_wait_macros
-      libc.src.stdlib.system
-      libc.test.UnitTest.ErrnoCheckingTest
+      ${system_test_deps}
   )
 endif()
 
