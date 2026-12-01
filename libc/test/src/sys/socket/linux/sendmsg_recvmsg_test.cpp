@@ -129,6 +129,25 @@ TEST_F(LlvmLibcSendMsgRecvMsgTest, CmsgDetails) {
 #endif
 }
 
+TEST_F(LlvmLibcSendMsgRecvMsgTest, CmsgNxthdrZeroLen) {
+  alignas(struct cmsghdr) char buf[2 * CMSG_SPACE(sizeof(int))] = {};
+
+  struct msghdr msg = {};
+  msg.msg_control = buf;
+  msg.msg_controllen = sizeof(buf);
+
+  struct cmsghdr *cmsg = CMSG_FIRSTHDR(&msg);
+  ASSERT_EQ(cmsg, reinterpret_cast<struct cmsghdr *>(buf));
+  ASSERT_EQ(cmsg->cmsg_len, static_cast<size_t>(0));
+  EXPECT_EQ(CMSG_NXTHDR(&msg, cmsg), nullptr);
+
+  cmsg->cmsg_len = sizeof(struct cmsghdr) - 1;
+  EXPECT_EQ(CMSG_NXTHDR(&msg, cmsg), nullptr);
+
+  cmsg->cmsg_len = sizeof(struct cmsghdr);
+  EXPECT_EQ(CMSG_NXTHDR(&msg, cmsg), cmsg + 1);
+}
+
 TEST_F(LlvmLibcSendMsgRecvMsgTest, SendAndReceiveFileDescriptor) {
   int sockpair[2] = {0, 0};
 
