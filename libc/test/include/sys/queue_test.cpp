@@ -90,6 +90,117 @@ TEST(LlvmLibcQueueTest, SList) {
   ASSERT_TRUE(SLIST_EMPTY(&head));
 }
 
+TEST(LlvmLibcQueueTest, ForeachFromIfElse) {
+  struct SEntry {
+    int val;
+    SLIST_ENTRY(SEntry) link;
+  };
+  SLIST_HEAD(SHead, SEntry);
+  SHead sh = SLIST_HEAD_INITIALIZER(sh);
+  SEntry s1 = {1, {nullptr}};
+  SEntry s2 = {2, {nullptr}};
+  SEntry s3 = {3, {nullptr}};
+  SLIST_INSERT_HEAD(&sh, &s3, link);
+  SLIST_INSERT_HEAD(&sh, &s2, link);
+  SLIST_INSERT_HEAD(&sh, &s1, link);
+
+  int sum = 0;
+  int elses = 0;
+  SEntry *sit = &s1;
+  SEntry *stmp = nullptr;
+  if (false)
+    SLIST_FOREACH_FROM(sit, &sh, link) { sum += sit->val; }
+  if (false)
+    SLIST_FOREACH_FROM_SAFE(sit, &sh, link, stmp) { sum += sit->val; }
+  EXPECT_EQ(sum, 0);
+  EXPECT_EQ(sit, &s1);
+  if (false)
+    SLIST_FOREACH_FROM(sit, &sh, link) { sum += sit->val; }
+  else
+    ++elses;
+  if (false)
+    SLIST_FOREACH_FROM_SAFE(sit, &sh, link, stmp) { sum += sit->val; }
+  else
+    ++elses;
+  EXPECT_EQ(sum, 0);
+  EXPECT_EQ(elses, 2);
+
+  sit = &s2;
+  SLIST_FOREACH_FROM(sit, &sh, link) { sum += sit->val; }
+  EXPECT_EQ(sum, 5);
+  EXPECT_EQ(sit, nullptr);
+
+  SLIST_FOREACH_FROM(sit, &sh, link) { sum += sit->val; }
+  EXPECT_EQ(sum, 11);
+
+  sit = &s2;
+  SLIST_FOREACH_FROM_SAFE(sit, &sh, link, stmp) {
+    if (sit == &s2)
+      SLIST_REMOVE(&sh, sit, SEntry, link);
+    sum += sit->val;
+  }
+  EXPECT_EQ(sum, 16);
+  EXPECT_EQ(sit, nullptr);
+  EXPECT_EQ(SLIST_NEXT(&s1, link), &s3);
+
+  SLIST_FOREACH_FROM_SAFE(sit, &sh, link, stmp) { sum += sit->val; }
+  EXPECT_EQ(sum, 20);
+
+  struct QEntry {
+    int val;
+    STAILQ_ENTRY(QEntry) link;
+  };
+  STAILQ_HEAD(QHead, QEntry);
+  QHead qh = STAILQ_HEAD_INITIALIZER(qh);
+  QEntry q1 = {10, {nullptr}};
+  QEntry q2 = {20, {nullptr}};
+  QEntry q3 = {30, {nullptr}};
+  STAILQ_INSERT_TAIL(&qh, &q1, link);
+  STAILQ_INSERT_TAIL(&qh, &q2, link);
+  STAILQ_INSERT_TAIL(&qh, &q3, link);
+
+  int qsum = 0;
+  QEntry *qit = &q1;
+  QEntry *qtmp = nullptr;
+  if (false)
+    STAILQ_FOREACH_FROM(qit, &qh, link) { qsum += qit->val; }
+  if (false)
+    STAILQ_FOREACH_FROM_SAFE(qit, &qh, link, qtmp) { qsum += qit->val; }
+  EXPECT_EQ(qsum, 0);
+  EXPECT_EQ(qit, &q1);
+  if (false)
+    STAILQ_FOREACH_FROM(qit, &qh, link) { qsum += qit->val; }
+  else
+    ++elses;
+  if (false)
+    STAILQ_FOREACH_FROM_SAFE(qit, &qh, link, qtmp) { qsum += qit->val; }
+  else
+    ++elses;
+  EXPECT_EQ(qsum, 0);
+  EXPECT_EQ(elses, 4);
+
+  qit = &q2;
+  STAILQ_FOREACH_FROM(qit, &qh, link) { qsum += qit->val; }
+  EXPECT_EQ(qsum, 50);
+  EXPECT_EQ(qit, nullptr);
+
+  STAILQ_FOREACH_FROM(qit, &qh, link) { qsum += qit->val; }
+  EXPECT_EQ(qsum, 110);
+
+  qit = &q2;
+  STAILQ_FOREACH_FROM_SAFE(qit, &qh, link, qtmp) {
+    if (qit == &q2)
+      STAILQ_REMOVE(&qh, qit, QEntry, link);
+    qsum += qit->val;
+  }
+  EXPECT_EQ(qsum, 160);
+  EXPECT_EQ(qit, nullptr);
+  EXPECT_EQ(STAILQ_NEXT(&q1, link), &q3);
+
+  STAILQ_FOREACH_FROM_SAFE(qit, &qh, link, qtmp) { qsum += qit->val; }
+  EXPECT_EQ(qsum, 200);
+}
+
 TEST(LlvmLibcQueueTest, STailQ) {
   struct Entry {
     char c;
