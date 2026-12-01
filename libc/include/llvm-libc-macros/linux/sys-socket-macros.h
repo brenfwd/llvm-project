@@ -188,10 +188,12 @@
 #define __CMSG_NXTHDR_CANDIDATE(cmsg)                                          \
   ((struct cmsghdr *)((unsigned char *)(cmsg) + CMSG_ALIGN((cmsg)->cmsg_len)))
 #define CMSG_NXTHDR(msg, cmsg)                                                 \
-  ((char *)(__CMSG_NXTHDR_CANDIDATE(cmsg) + 1) <=                              \
-           ((char *)((msg)->msg_control) + (msg)->msg_controllen)              \
-       ? __CMSG_NXTHDR_CANDIDATE(cmsg)                                         \
-       : 0)
+  (((size_t)(cmsg)->cmsg_len < sizeof(struct cmsghdr))                         \
+       ? (struct cmsghdr *)0                                                   \
+       : ((char *)(__CMSG_NXTHDR_CANDIDATE(cmsg) + 1) <=                       \
+                  ((char *)((msg)->msg_control) + (msg)->msg_controllen)       \
+              ? __CMSG_NXTHDR_CANDIDATE(cmsg)                                  \
+              : 0))
 #define CMSG_DATA(cmsg) ((unsigned char *)((struct cmsghdr *)(cmsg) + 1))
 
 #endif // LLVM_LIBC_MACROS_LINUX_SYS_SOCKET_MACROS_H
