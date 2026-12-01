@@ -11,13 +11,21 @@
 ///
 //===----------------------------------------------------------------------===//
 
+#ifndef _LARGEFILE64_SOURCE
+#define _LARGEFILE64_SOURCE 1
+#endif
+
 #include "hdr/fcntl_macros.h"
 #include "hdr/stdio_macros.h"
+#include "hdr/sys_stat_macros.h"
 #include "hdr/types/struct_flock.h"
+#include "hdr/types/struct_flock64.h"
+#include "src/__support/CPP/scope.h"
 #include "src/fcntl/fcntl.h"
 #include "src/fcntl/open.h"
 #include "src/unistd/close.h"
 #include "src/unistd/getpid.h"
+#include "src/unistd/unlink.h"
 #include "test/UnitTest/ErrnoCheckingTest.h"
 #include "test/UnitTest/ErrnoSetterMatcher.h"
 #include "test/UnitTest/Test.h"
@@ -224,3 +232,49 @@ TEST_F(LlvmLibcFcntlTest, SetGetOwnerTest) {
   ASSERT_EQ(ret2, pid);
   ASSERT_THAT(LIBC_NAMESPACE::close(fd), Succeeds(0));
 }
+
+#ifdef __linux__
+TEST_F(LlvmLibcFcntlTest, RecordLocks64) {
+  using LIBC_NAMESPACE::testing::ErrnoSetterMatcher::Succeeds;
+
+#ifdef LIBC_FULL_BUILD
+  static_assert(F_GETLK == 5, "F_GETLK must be 5");
+  static_assert(F_SETLK == 6, "F_SETLK must be 6");
+  static_assert(F_SETLKW == 7, "F_SETLKW must be 7");
+#endif
+#if defined(__LP64__) || defined(__x86_64__)
+  static_assert(F_GETLK64 == 5, "F_GETLK64 must be 5 on 64-bit/x32 Linux");
+  static_assert(F_SETLK64 == 6, "F_SETLK64 must be 6 on 64-bit/x32 Linux");
+  static_assert(F_SETLKW64 == 7, "F_SETLKW64 must be 7 on 64-bit/x32 Linux");
+#else
+  static_assert(F_GETLK64 == 12, "F_GETLK64 must be 12 on 32-bit Linux");
+  static_assert(F_SETLK64 == 13, "F_SETLK64 must be 13 on 32-bit Linux");
+  static_assert(F_SETLKW64 == 14, "F_SETLKW64 must be 14 on 32-bit Linux");
+#endif
+
+  constexpr const char *TEST_FILE_NAME = "testdata/fcntl_lk64.test";
+  const auto TEST_FILE = libc_make_test_file_path(TEST_FILE_NAME);
+  int fd = LIBC_NAMESPACE::open(TEST_FILE, O_CREAT | O_RDWR | O_TRUNC,
+                                S_IRUSR | S_IWUSR);
+  ASSERT_ERRNO_SUCCESS();
+  ASSERT_GE(fd, 0);
+  LIBC_NAMESPACE::cpp::scope_exit cleanup([&] {
+    EXPECT_THAT(LIBC_NAMESPACE::close(fd), Succeeds(0));
+    EXPECT_THAT(LIBC_NAMESPACE::unlink(TEST_FILE), Succeeds(0));
+  });
+
+  struct flock flk = {F_WRLCK, SEEK_SET, 0, 0, 0};
+  ASSERT_THAT(LIBC_NAMESPACE::fcntl(fd, F_SETLK, &flk), Succeeds(0));
+
+  struct flock query = {F_WRLCK, SEEK_SET, 0, 0, 0};
+  ASSERT_THAT(LIBC_NAMESPACE::fcntl(fd, F_GETLK, &query), Succeeds(0));
+  EXPECT_EQ(static_cast<int>(query.l_type), F_UNLCK);
+
+  struct flock64 flk64 = {F_UNLCK, SEEK_SET, 0, 0, 0};
+  ASSERT_THAT(LIBC_NAMESPACE::fcntl(fd, F_SETLK64, &flk64), Succeeds(0));
+
+  struct flock64 query64 = {F_WRLCK, SEEK_SET, 0, 0, 0};
+  ASSERT_THAT(LIBC_NAMESPACE::fcntl(fd, F_GETLK64, &query64), Succeeds(0));
+  EXPECT_EQ(static_cast<int>(query64.l_type), F_UNLCK);
+}
+#endif // __linux__

@@ -26,13 +26,17 @@ add_libc_test(
     fcntl_test.cpp
   DEPENDS
     libc.include.fcntl
+    libc.src.__support.CPP.scope
     libc.src.fcntl.fcntl
     libc.src.fcntl.open
     libc.src.unistd.close
     libc.src.unistd.getpid
+    libc.src.unistd.unlink
     libc.hdr.types.struct_flock
+    libc.hdr.types.struct_flock64
     libc.hdr.fcntl_macros
     libc.hdr.stdio_macros
+    libc.hdr.sys_stat_macros
     libc.test.UnitTest.ErrnoCheckingTest
     libc.test.UnitTest.ErrnoSetterMatcher
 )
