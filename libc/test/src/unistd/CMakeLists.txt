@@ -1019,6 +1019,18 @@ add_libc_test(
     libc.src.unistd.getuid
 )
 
+set(isatty_test_linux_deps "")
+if(LIBC_TARGET_OS_IS_LINUX)
+  list(APPEND isatty_test_linux_deps
+    libc.hdr.fcntl_macros
+    libc.hdr.sys_ioctl_macros
+    libc.src.__support.CPP.scope
+    libc.src.__support.CPP.stringstream
+    libc.src.__support.OSUtil.linux.syscall_wrappers.ioctl
+    libc.src.__support.error_or
+  )
+endif()
+
 add_libc_test(
   isatty_test
   SUITE
@@ -1032,6 +1044,7 @@ add_libc_test(
     libc.src.unistd.close
     libc.test.UnitTest.ErrnoCheckingTest
     libc.test.UnitTest.ErrnoSetterMatcher
+    ${isatty_test_linux_deps}
 )
 
 add_libc_test(
