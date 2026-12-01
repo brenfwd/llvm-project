@@ -53,13 +53,14 @@ LLVM_LIBC_FUNCTION(char *, l64a, (long value)) {
   // The standard says negative values are undefined, so I'm just defining them
   // to be treated as unsigned.
   uint32_t cur_value = static_cast<uint32_t>(value);
-  for (size_t i = 0; i < MAX_BASE64_LENGTH; ++i) {
+  size_t i = 0;
+  for (; cur_value != 0 && i < MAX_BASE64_LENGTH; ++i) {
     uint32_t cur_char = cur_value % 64;
     BASE64_BUFFER[i] = b64_int_to_char(cur_char);
     cur_value /= 64;
   }
 
-  BASE64_BUFFER[MAX_BASE64_LENGTH] = '\0'; // force null termination.
+  BASE64_BUFFER[i] = '\0';
   return BASE64_BUFFER;
 }
 
