@@ -17,6 +17,10 @@
 #define LLVM_LIBC_TEST_SRC___SUPPORT_NET_LINUX_NETLINK_TEST_SUPPORT_H
 
 #include "hdr/errno_macros.h"
+#include "hdr/stdint_proxy.h"
+#include "hdr/sys_socket_macros.h"
+#include "hdr/types/sa_family_t.h"
+#include "hdr/types/size_t.h"
 #include "hdr/types/socklen_t.h"
 #include "hdr/types/ssize_t.h"
 #include "hdr/types/struct_sockaddr.h"
@@ -28,6 +32,8 @@
 #include "src/__support/common.h"
 #include "src/__support/error_or.h"
 #include "src/__support/fixedvector.h"
+#include "src/__support/macros/attributes.h"
+#include "src/__support/macros/config.h"
 #include "src/string/memory_utils/inline_memcpy.h"
 #include "src/string/memory_utils/inline_memset.h"
 
@@ -59,10 +65,14 @@ struct FakeNetworkSyscallPolicyData {
   cpp::string sendto_data;
   FixedVector<int, 10> close_calls;
   FixedVector<ErrorOr<int>, 10> close_results;
-  FixedVector<cpp::tuple<int, size_t, int>, 10> recv_calls;
+  FixedVector<cpp::tuple<int, size_t, int>, 80> recv_calls;
   // TODO: Make this ErrorOr<string> when ErrorOr and FixedVector support
   // non-trivial types.
-  FixedVector<ErrorOr<cpp::span<const uint8_t>>, 10> recv_results;
+  FixedVector<ErrorOr<cpp::span<const uint8_t>>, 80> recv_results;
+  FixedVector<uint32_t, 80> recv_sender_pids;
+  FixedVector<socklen_t, 80> recv_addr_lengths;
+  FixedVector<sa_family_t, 80> recv_addr_families;
+  FixedVector<ssize_t, 80> recv_reported_lengths;
 };
 
 /// A replacement for net::DefaultNetworkSyscallPolicy, which records the calls
@@ -82,16 +92,34 @@ template <FakeNetworkSyscallPolicyData *DATA> struct FakeNetworkSyscallPolicy {
   }
 
   static ErrorOr<ssize_t> recvfrom(int fd, void *buf, size_t len, int flags,
-                                   struct sockaddr *, socklen_t *) {
+                                   struct sockaddr *src_addr,
+                                   socklen_t *addrlen) {
     DATA->recv_calls.push_back(cpp::tuple<int, size_t, int>(fd, len, flags));
     ErrorOr<cpp::span<const uint8_t>> chunk =
         pop_front(DATA->recv_results).value_or(cpp::span<const uint8_t>());
     if (!chunk.has_value())
       return Error(chunk.error());
-    if (chunk->size() > len)
-      return Error(EINVAL);
-    inline_memcpy(buf, chunk->data(), chunk->size());
-    return static_cast<ssize_t>(chunk->size());
+
+    struct sockaddr_nl peer = {};
+    peer.nl_family = pop_front(DATA->recv_addr_families).value_or(AF_NETLINK);
+    peer.nl_pid = pop_front(DATA->recv_sender_pids).value_or(0u);
+    socklen_t reported_addrlen =
+        pop_front(DATA->recv_addr_lengths)
+            .value_or(static_cast<socklen_t>(sizeof(peer)));
+    if (src_addr && addrlen) {
+      size_t copy_addr = *addrlen < sizeof(peer) ? *addrlen : sizeof(peer);
+      inline_memcpy(src_addr, &peer, copy_addr);
+      *addrlen = reported_addrlen;
+    }
+
+    size_t copy_len = chunk->size() < len ? chunk->size() : len;
+    if (copy_len > 0)
+      inline_memcpy(buf, chunk->data(), copy_len);
+    ssize_t reported_len = pop_front(DATA->recv_reported_lengths)
+                               .value_or(static_cast<ssize_t>(chunk->size()));
+    if ((flags & MSG_TRUNC) == 0 && reported_len > static_cast<ssize_t>(len))
+      return static_cast<ssize_t>(copy_len);
+    return reported_len;
   }
 
   static ErrorOr<int> close(int fd) {

@@ -4,6 +4,10 @@ add_header_library(
     netlink_test_support.h
   DEPENDS
     libc.hdr.errno_macros
+    libc.hdr.stdint_proxy
+    libc.hdr.sys_socket_macros
+    libc.hdr.types.sa_family_t
+    libc.hdr.types.size_t
     libc.hdr.types.socklen_t
     libc.hdr.types.ssize_t
     libc.hdr.types.struct_sockaddr
@@ -15,6 +19,32 @@ add_header_library(
     libc.src.__support.common
     libc.src.__support.error_or
     libc.src.__support.fixedvector
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
     libc.src.string.memory_utils.inline_memcpy
     libc.src.string.memory_utils.inline_memset
+)
+
+add_libc_test(
+  netlink_test
+  SUITE
+    libc-support-net-tests
+  SRCS
+    netlink_test.cpp
+  DEPENDS
+    .netlink_test_support
+    libc.hdr.errno_macros
+    libc.hdr.stdint_proxy
+    libc.hdr.sys_socket_macros
+    libc.hdr.types.sa_family_t
+    libc.hdr.types.size_t
+    libc.hdr.types.socklen_t
+    libc.hdr.types.ssize_t
+    libc.src.__support.CPP.span
+    libc.src.__support.CPP.string_view
+    libc.src.__support.CPP.tuple
+    libc.src.__support.error_or
+    libc.src.__support.fixedvector
+    libc.src.__support.macros.config
+    libc.src.__support.net.linux.netlink
 )
