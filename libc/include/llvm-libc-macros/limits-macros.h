@@ -277,6 +277,14 @@
 #define HOST_NAME_MAX 64
 #endif // HOST_NAME_MAX
 
+#ifndef TTY_NAME_MAX
+#define TTY_NAME_MAX 32
+#endif // TTY_NAME_MAX
+
+#ifndef NGROUPS_MAX
+#define NGROUPS_MAX 65536
+#endif // NGROUPS_MAX
+
 #endif // __linux__
 
 #ifndef _POSIX_ARG_MAX
