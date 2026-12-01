@@ -89,9 +89,15 @@
 #define F_GETOWN 9
 #define F_SETSIG 10
 #define F_GETSIG 11
+#if defined(__LP64__) || defined(__x86_64__)
+#define F_GETLK64 5
+#define F_SETLK64 6
+#define F_SETLKW64 7
+#else
 #define F_GETLK64 12
 #define F_SETLK64 13
 #define F_SETLKW64 14
+#endif
 #define F_SETOWN_EX 15
 #define F_GETOWN_EX 16
 #define F_DUPFD_CLOEXEC 1030
@@ -110,13 +116,6 @@
 #define F_RDLCK 0
 #define F_WRLCK 1
 #define F_UNLCK 2
-
-// For Large File Support
-#if defined(_LARGEFILE64_SOURCE)
-#define F_GETLK F_GETLK64
-#define F_SETLK F_SETLK64
-#define F_SETLKW F_SETLKW64
-#endif
 
 // Advice values for posix_fadvise.
 #define POSIX_FADV_NORMAL 0
