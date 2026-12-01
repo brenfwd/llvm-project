@@ -23,6 +23,7 @@
 #include "src/__support/CPP/scope.h"
 #include "src/__support/CPP/string_view.h"
 #include "src/fcntl/fcntl.h"
+#include "src/fcntl/open.h"
 #include "src/stdlib/mkostemp.h"
 #include "src/string/strdup.h"
 #include "src/string/strlen.h"
@@ -243,6 +244,35 @@ TEST_F(LlvmLibcMkostempTest, CombinedFlags) {
   ASSERT_GE(fl_flags, 0);
   EXPECT_EQ(fl_flags & O_APPEND, O_APPEND);
 }
+
+#ifdef O_LARGEFILE
+TEST_F(LlvmLibcMkostempTest, FlagLargefile) {
+  static_assert(O_LARGEFILE != O_DIRECTORY,
+                "O_LARGEFILE must not collide with O_DIRECTORY");
+
+  char *tmpl = LIBC_NAMESPACE::strdup(libc_make_test_file_path("tmp_XXXXXX"));
+  ASSERT_NE(tmpl, nullptr);
+  auto cleanup_tmpl = LIBC_NAMESPACE::cpp::scope_exit([&] {
+    LIBC_NAMESPACE::unlink(tmpl);
+    ::free(tmpl);
+  });
+
+  int fd = -1;
+  ASSERT_THAT(fd = LIBC_NAMESPACE::mkostemp(tmpl, O_CLOEXEC | O_LARGEFILE),
+              returns(GE(0)).with_errno(EQ(0)));
+  auto cleanup_fd = LIBC_NAMESPACE::cpp::scope_exit(
+      [&] { EXPECT_THAT(LIBC_NAMESPACE::close(fd), Succeeds(0)); });
+
+  EXPECT_THAT(LIBC_NAMESPACE::access(tmpl, F_OK), Succeeds(0));
+
+  int rd_fd = -1;
+  ASSERT_THAT(
+      rd_fd = LIBC_NAMESPACE::open(tmpl, O_RDONLY | O_CLOEXEC | O_LARGEFILE),
+      returns(GE(0)).with_errno(EQ(0)));
+  auto cleanup_rd_fd = LIBC_NAMESPACE::cpp::scope_exit(
+      [&] { EXPECT_THAT(LIBC_NAMESPACE::close(rd_fd), Succeeds(0)); });
+}
+#endif // O_LARGEFILE
 
 TEST_F(LlvmLibcMkostempTest, SixXsNoPrefix) {
   char *tmpl = LIBC_NAMESPACE::strdup(libc_make_test_file_path("XXXXXX"));
