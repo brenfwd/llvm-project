@@ -1093,6 +1093,7 @@ decimal_string_to_float(const CharType *__restrict src, RoundDirection round) {
   output.parsed_len = index;
   if (mantissa == 0) { // if we have a 0, then also 0 the exponent.
     output.value = {0, 0};
+    output.error = 0;
   } else {
     auto temp =
         decimal_exp_to_float<T>({mantissa, exponent}, truncated, round, src);
@@ -1198,6 +1199,7 @@ hexadecimal_string_to_float(const CharType *__restrict src,
   if (mantissa == 0) { // if we have a 0, then also 0 the exponent.
     output.value.exponent = 0;
     output.value.mantissa = 0;
+    output.error = 0;
   } else {
     auto temp = binary_exp_to_float<T>({mantissa, exponent}, truncated, round);
     output.error = temp.error;
