@@ -37,3 +37,25 @@ add_libc_test(
     libc.hdr.types.struct_rlimit
     libc.src.__support.threads.stack_size
 )
+
+if(TARGET libc.src.__support.threads.CndVar AND
+   TARGET libc.src.__support.threads.thread)
+  add_libc_test(
+    cndvar_requeue_test
+    FULL_BUILD_ONLY
+    SUITE
+      libc-support-threads-tests
+    SRCS
+      cndvar_requeue_test.cpp
+    DEPENDS
+      libc.hdr.types.struct_timespec
+      libc.src.__support.CPP.scope
+      libc.src.__support.threads.CndVar
+      libc.src.__support.threads.mutex
+      libc.src.__support.threads.mutex_common
+      libc.src.__support.threads.thread
+      libc.src.time.nanosleep
+      libc.test.UnitTest.ErrnoCheckingTest
+      libc.test.UnitTest.ErrnoSetterMatcher
+  )
+endif()
