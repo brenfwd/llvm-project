@@ -147,6 +147,8 @@ LIBC_INLINE static int get_env(fenv_t *env) {
     // The fenv_t is expected to have x87 floating point environment.
     internal::X87StateDescriptor x87_state;
     x87::get_x87_state_descriptor(x87_state);
+    // fnstenv masks all exceptions in the live control word; restore it.
+    x87::write_x87_control_word(x87_state.control_word);
     uint32_t mxcsr = static_cast<uint32_t>(sse::get_mxcsr());
     if constexpr (sizeof(fenv_t) == sizeof(internal::X87StateDescriptor)) {
       // The fenv_t is expected to have only x87 floating point environment, so
