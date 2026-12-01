@@ -28,8 +28,10 @@ namespace LIBC_NAMESPACE_DECL {
 LLVM_LIBC_FUNCTION(int, mkostemp, (char *tmpl, int flags)) {
   LIBC_CRASH_ON_NULLPTR(tmpl);
 
-  // POSIX.1-2024 restricts flags to the following open constants.
-  constexpr int ALLOWED_FLAGS = O_APPEND | O_CLOEXEC | O_DSYNC | O_SYNC;
+  // POSIX.1-2024 restricts flags to the following open constants; also allow
+  // Linux O_LARGEFILE, which is non-zero in llvm-libc's <fcntl.h>.
+  constexpr int ALLOWED_FLAGS =
+      O_APPEND | O_CLOEXEC | O_DSYNC | O_LARGEFILE | O_SYNC;
   if ((flags & ~ALLOWED_FLAGS) != 0) {
     libc_errno = EINVAL;
     return -1;
