@@ -336,7 +336,7 @@ LIBC_INLINE constexpr bool isxdigit(wchar_t wch) {
 }
 
 LIBC_INLINE constexpr bool iscntrl(wchar_t wch) {
-  return (wch < 0x20 || wch == 0x7f);
+  return (static_cast<unsigned>(wch) < 0x20 || wch == 0x7f);
 }
 
 LIBC_INLINE constexpr bool ispunct(wchar_t wch) {
