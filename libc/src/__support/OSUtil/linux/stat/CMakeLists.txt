@@ -14,6 +14,7 @@ add_header_library(
   DEPENDS
     .kernel_statx_types
     libc.hdr.stdint_proxy
+    libc.hdr.types.dev_t
     libc.hdr.types.struct_stat
     libc.src.__support.common
     libc.src.__support.error_or
