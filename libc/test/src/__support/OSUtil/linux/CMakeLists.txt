@@ -32,3 +32,29 @@ add_libc_test(
     libc.src.signal.sigaction
     libc.src.signal.raise
 )
+
+add_libc_test(
+  stat_via_statx_test
+  SUITE libc-osutil-tests
+  SRCS stat_via_statx_test.cpp
+  DEPENDS
+    libc.hdr.fcntl_macros
+    libc.hdr.stdint_proxy
+    libc.hdr.sys_stat_macros
+    libc.hdr.types.dev_t
+    libc.hdr.types.mode_t
+    libc.hdr.types.struct_stat
+    libc.src.__support.CPP.scope
+    libc.src.__support.OSUtil.linux.stat.kernel_statx_types
+    libc.src.__support.OSUtil.linux.stat.stat_via_statx
+    libc.src.__support.error_or
+    libc.src.fcntl.open
+    libc.src.sys.stat.stat
+    libc.src.sys.sysmacros.major
+    libc.src.sys.sysmacros.makedev
+    libc.src.sys.sysmacros.minor
+    libc.src.unistd.close
+    libc.src.unistd.unlink
+    libc.test.UnitTest.ErrnoCheckingTest
+    libc.test.UnitTest.ErrnoSetterMatcher
+)
