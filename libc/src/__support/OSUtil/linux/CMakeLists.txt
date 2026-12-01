@@ -141,6 +141,7 @@ add_object_library(
     libc.src.__support.OSUtil.linux.auxv
     libc.hdr.elf_proxy
     libc.hdr.link_macros
+    libc.hdr.stdint_proxy
     libc.hdr.sys_auxv_macros
     libc.hdr.types.clockid_t
     libc.hdr.types.struct_timespec

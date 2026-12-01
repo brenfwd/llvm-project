@@ -14,6 +14,7 @@
 #ifndef LLVM_LIBC_SRC___SUPPORT_OSUTIL_LINUX_VDSO_H
 #define LLVM_LIBC_SRC___SUPPORT_OSUTIL_LINUX_VDSO_H
 
+#include "hdr/stdint_proxy.h"
 #include "src/__support/CPP/array.h"
 #include "src/__support/common.h"
 #include "src/__support/macros/attributes.h"
@@ -56,6 +57,8 @@ public:
     return *this < Symbol::global_cache.size();
   }
   using VDSOArray = cpp::array<void *, Symbol::COUNT>;
+  // Clear and populate cache from the vDSO ELF image at vdso_ehdr_addr.
+  static void populate_cache(uintptr_t vdso_ehdr_addr, VDSOArray &cache);
 
 private:
   static CallOnceFlag once_flag;

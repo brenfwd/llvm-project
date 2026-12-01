@@ -45,20 +45,22 @@ cpp::string_view find_version(ElfW(Verdef) * verdef, ElfW(Half) * versym,
   ElfW(Half) identifier = versym[idx] & 0x7FFF;
   // iterate through all version definitions
 
-  for (ElfW(Verdef) *def = verdef; def != nullptr;
-       def = reinterpret_cast<ElfW(Verdef) *>(reinterpret_cast<uintptr_t>(def) +
-                                              def->vd_next)) {
+  for (ElfW(Verdef) *def = verdef; def != nullptr;) {
     // skip if this is a file-level version
-    if (def->vd_flags & VER_FLG_BASE)
-      continue;
-    // check if the version identifier matches. Highest bit is used to determine
-    // whether the symbol is local. Only lower 15 bits are used for version
-    // identifier.
-    if ((def->vd_ndx & 0x7FFF) == identifier) {
-      ElfW(Verdaux) *aux = reinterpret_cast<ElfW(Verdaux) *>(
-          reinterpret_cast<uintptr_t>(def) + def->vd_aux);
-      return strtab + aux->vda_name;
+    if (!(def->vd_flags & VER_FLG_BASE)) {
+      // check if the version identifier matches. Highest bit is used to
+      // determine whether the symbol is local. Only lower 15 bits are used for
+      // version identifier.
+      if ((def->vd_ndx & 0x7FFF) == identifier) {
+        ElfW(Verdaux) *aux = reinterpret_cast<ElfW(Verdaux) *>(
+            reinterpret_cast<uintptr_t>(def) + def->vd_aux);
+        return strtab + aux->vda_name;
+      }
     }
+    if (def->vd_next == 0)
+      break;
+    def = reinterpret_cast<ElfW(Verdef) *>(reinterpret_cast<uintptr_t>(def) +
+                                           def->vd_next);
   }
   return "";
 }
@@ -115,8 +117,7 @@ struct PhdrInfo {
   ElfW(Dyn) * vdso_dyn;
   static cpp::optional<PhdrInfo> from(ElfW(Phdr) * vdso_phdr, size_t e_phnum,
                                       uintptr_t vdso_ehdr_addr) {
-    constexpr ElfW(Addr) INVALID_ADDR = static_cast<ElfW(Addr)>(-1);
-    ElfW(Addr) vdso_addr = INVALID_ADDR;
+    cpp::optional<ElfW(Addr)> vdso_addr;
     ElfW(Dyn) *vdso_dyn = nullptr;
     if (!vdso_phdr)
       return cpp::nullopt;
@@ -126,12 +127,12 @@ struct PhdrInfo {
         vdso_dyn = reinterpret_cast<ElfW(Dyn) *>(vdso_ehdr_addr +
                                                  vdso_phdr[i].p_offset);
 
-      if (vdso_phdr[i].p_type == PT_LOAD)
-        vdso_addr =
-            vdso_ehdr_addr + vdso_phdr[i].p_offset - vdso_phdr[i].p_vaddr;
+      if (vdso_phdr[i].p_type == PT_LOAD && !vdso_addr.has_value())
+        vdso_addr = cpp::optional<ElfW(Addr)>(
+            vdso_ehdr_addr + vdso_phdr[i].p_offset - vdso_phdr[i].p_vaddr);
 
-      if (vdso_addr && vdso_dyn)
-        return PhdrInfo{vdso_addr, vdso_dyn};
+      if (vdso_addr.has_value() && vdso_dyn)
+        return PhdrInfo{*vdso_addr, vdso_dyn};
     }
 
     return cpp::nullopt;
@@ -169,12 +170,16 @@ struct PhdrInfo {
 } // namespace
 
 void Symbol::initialize_vdso_global_cache() {
-  // first clear the symbol table
-  for (auto &i : global_cache)
-    i = nullptr;
-
   cpp::optional<unsigned long> auxv_res = auxv::get(AT_SYSINFO_EHDR);
   uintptr_t vdso_ehdr_addr = auxv_res ? static_cast<uintptr_t>(*auxv_res) : 0;
+  populate_cache(vdso_ehdr_addr, global_cache);
+}
+
+void Symbol::populate_cache(uintptr_t vdso_ehdr_addr, VDSOArray &cache) {
+  // first clear the symbol table
+  for (auto &i : cache)
+    i = nullptr;
+
   // Get the memory address of the vDSO ELF header.
   auto vdso_ehdr = reinterpret_cast<ElfW(Ehdr) *>(vdso_ehdr_addr);
   // leave the table unpopulated if we don't have vDSO
@@ -211,8 +216,8 @@ void Symbol::initialize_vdso_global_cache() {
   if (!vdso_symbol_table.has_value())
     return;
 
-  // finally, populate the global symbol table cache
-  vdso_symbol_table->populate_symbol_cache(global_cache, symbol_count,
+  // finally, populate the symbol table cache
+  vdso_symbol_table->populate_symbol_cache(cache, symbol_count,
                                            phdr_info->vdso_addr);
 }
 } // namespace vdso
