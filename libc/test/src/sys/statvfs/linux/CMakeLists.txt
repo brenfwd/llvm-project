@@ -7,7 +7,12 @@ add_libc_test(
   SRCS
     statvfs_test.cpp
   DEPENDS
+    libc.hdr.fcntl_macros
+    libc.hdr.stdint_proxy
     libc.hdr.sys_stat_macros
+    libc.hdr.types.struct_statfs
+    libc.include.sys_statvfs
+    libc.src.sys.statvfs.linux.statfs_utils
     libc.src.sys.statvfs.statvfs
     libc.src.sys.stat.mkdirat
     libc.src.unistd.rmdir
