@@ -11,6 +11,7 @@
 ///
 //===----------------------------------------------------------------------===//
 
+#include "hdr/wchar_macros.h"
 #include "src/wctype/iswctype.h"
 #include "src/wctype/wctype_impl.h"
 
@@ -66,6 +67,7 @@ TEST(LlvmLibciswctype, Cntrl) {
 
   EXPECT_EQ(LIBC_NAMESPACE::iswctype(L'A', desc), 0);
   EXPECT_EQ(LIBC_NAMESPACE::iswctype(L' ', desc), 0);
+  EXPECT_EQ(LIBC_NAMESPACE::iswctype(WEOF, desc), 0);
 }
 
 TEST(LlvmLibciswctype, Digit) {

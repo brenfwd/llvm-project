@@ -29,6 +29,7 @@ add_libc_test(
   SRCS
     iswcntrl_test.cpp
   DEPENDS
+    libc.hdr.wchar_macros
     libc.src.wctype.iswcntrl
 )
 
@@ -129,6 +130,7 @@ add_libc_test(
   SRCS
     iswctype_test.cpp
   DEPENDS
+    libc.hdr.wchar_macros
     libc.src.wctype.iswctype
     libc.src.wctype.wctype
 )
