@@ -13,6 +13,7 @@
 
 #undef LIBC_MATH_USE_SYSTEM_FENV
 
+#include "hdr/stdint_proxy.h"
 #include "hdr/types/fenv_t.h"
 #include "src/fenv/fegetenv.h"
 #include "src/fenv/fegetround.h"
@@ -25,6 +26,11 @@
 #include "test/UnitTest/Test.h"
 
 #include "excepts.h"
+
+#if defined(LIBC_TARGET_ARCH_IS_X86) && !defined(__APPLE__) &&                 \
+    !defined(LIBC_COMPILER_IS_MSVC)
+#include "src/__support/FPUtil/x86_64/fenv_x87_utils.h"
+#endif
 
 using LlvmLibcFEnvTest = LIBC_NAMESPACE::testing::FEnvSafeTest;
 
@@ -86,4 +92,46 @@ TEST_F(LlvmLibcFEnvTest, Set_FE_DFL_ENV) {
   int rm = LIBC_NAMESPACE::fegetround();
   EXPECT_EQ(rm, FE_TONEAREST);
 #endif // defined(LIBC_TARGET_ARCH_IS_ANY_ARM) && !defined(__ARM_FP)
+}
+
+TEST_F(LlvmLibcFEnvTest, GetEnvPreservesEnabledExceptions) {
+#if defined(LIBC_TARGET_ARCH_IS_ANY_ARM) && !defined(__ARM_FP)
+  // Unsupported: no fenv
+#else
+  LIBC_NAMESPACE::fputil::disable_except(FE_ALL_EXCEPT);
+  LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
+
+  for (int e : EXCEPTS) {
+    LIBC_NAMESPACE::fputil::enable_except(e);
+#if defined(LIBC_TARGET_ARCH_IS_X86) && !defined(__APPLE__) &&                 \
+    !defined(LIBC_COMPILER_IS_MSVC)
+    uint16_t cw_before = LIBC_NAMESPACE::fputil::x87::get_x87_control_word();
+#endif
+
+    fenv_t env;
+    ASSERT_EQ(LIBC_NAMESPACE::fegetenv(&env), 0);
+
+#if defined(LIBC_TARGET_ARCH_IS_X86) && !defined(__APPLE__) &&                 \
+    !defined(LIBC_COMPILER_IS_MSVC)
+    EXPECT_EQ(LIBC_NAMESPACE::fputil::x87::get_x87_control_word(), cw_before);
+#endif
+    check_fenv_preserved([&] { ASSERT_EQ(LIBC_NAMESPACE::fesetenv(&env), 0); });
+
+    // With an enabled exception's status flag also set, fegetenv followed by
+    // clearing that flag or FE_ALL_EXCEPT must not trap and must preserve CW.
+    ASSERT_EQ(LIBC_NAMESPACE::fputil::set_except(e), 0);
+    ASSERT_EQ(LIBC_NAMESPACE::fegetenv(&env), 0);
+    ASSERT_EQ(LIBC_NAMESPACE::fputil::clear_except(e), 0);
+    ASSERT_EQ(LIBC_NAMESPACE::fputil::set_except(e), 0);
+    ASSERT_EQ(LIBC_NAMESPACE::fegetenv(&env), 0);
+    ASSERT_EQ(LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT), 0);
+#if defined(LIBC_TARGET_ARCH_IS_X86) && !defined(__APPLE__) &&                 \
+    !defined(LIBC_COMPILER_IS_MSVC)
+    asm volatile("fwait");
+    EXPECT_EQ(LIBC_NAMESPACE::fputil::x87::get_x87_control_word(), cw_before);
+#endif
+    EXPECT_EQ(LIBC_NAMESPACE::fputil::test_except(FE_ALL_EXCEPT), 0);
+    LIBC_NAMESPACE::fputil::disable_except(FE_ALL_EXCEPT);
+  }
+#endif
 }

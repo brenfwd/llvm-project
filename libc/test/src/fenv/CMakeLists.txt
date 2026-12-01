@@ -34,6 +34,7 @@ add_libc_test(
   SRCS
     getenv_and_setenv_test.cpp
   DEPENDS
+    libc.hdr.stdint_proxy
     libc.src.fenv.fegetenv
     libc.src.fenv.fegetround
     libc.src.fenv.fesetenv
