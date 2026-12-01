@@ -29,7 +29,7 @@ static constexpr FutexWordType FINISH = 0x33;
 // The destination operand of cmpxchg may receive a write cycle without
 // regard to the result of the comparison.
 LIBC_INLINE bool callonce_fastpath(CallOnceFlag *flag) {
-  return flag->load(cpp::MemoryOrder::RELAXED) == FINISH;
+  return flag->load(cpp::MemoryOrder::ACQUIRE) == FINISH;
 }
 
 template <class CallOnceCallback>
@@ -51,8 +51,11 @@ template <class CallOnceCallback>
   }
 
   FutexWordType status = START;
-  if (futex_word->compare_exchange_strong(status, WAITING) || status == WAITING)
-    futex_word->wait(WAITING);
+  if (futex_word->compare_exchange_strong(status, WAITING) ||
+      status == WAITING) {
+    while (futex_word->load(cpp::MemoryOrder::ACQUIRE) != FINISH)
+      futex_word->wait(WAITING);
+  }
 
   return 0;
 }
