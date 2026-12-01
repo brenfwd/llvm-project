@@ -91,6 +91,12 @@ TEST_F(LlvmLibcStrfromfTest, InsufficientBufferSize) {
   result = LIBC_NAMESPACE::strfromf(buff, 0, "%g", 1.0f);
   EXPECT_EQ(result, 1);
   ASSERT_STREQ(buff, "1.05"); // Make sure that buff has not changed
+
+  using LIBC_NAMESPACE::testing::ErrnoSetterMatcher::Succeeds;
+  EXPECT_THAT(LIBC_NAMESPACE::strfromf(nullptr, 0, "%.2f", 0x1.4p+0f),
+              Succeeds(4));
+  EXPECT_THAT(LIBC_NAMESPACE::strfromf(nullptr, 0, "%a", 0x1.0p+0f),
+              Succeeds(6));
 }
 
 TEST_F(LlvmLibcStrfromfTest, InfNanValues) {
