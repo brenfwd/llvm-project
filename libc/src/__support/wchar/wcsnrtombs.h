@@ -41,7 +41,7 @@ LIBC_INLINE ErrorOr<size_t> wcsnrtombs(char *__restrict dest,
   LIBC_CRASH_ON_NULLPTR(ps);
 
   CharacterConverter cr(ps);
-  if (!cr.isValidState())
+  if (!cr.isValidState() || !cr.isEmpty())
     return Error(EINVAL);
 
   if (dest == nullptr)

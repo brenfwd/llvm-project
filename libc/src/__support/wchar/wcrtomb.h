@@ -40,6 +40,11 @@ LIBC_INLINE ErrorOr<size_t> wcrtomb(char *__restrict dest_ptr, wchar_t wc,
   if (!cr.isValidState())
     return Error(EINVAL);
 
+  if (wc == L'\0')
+    cr.clear();
+  else if (!cr.isEmpty())
+    return Error(EINVAL);
+
   int status = cr.push(static_cast<char32_t>(wc));
   if (status != 0)
     return Error(status);
