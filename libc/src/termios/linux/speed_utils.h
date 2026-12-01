@@ -37,7 +37,15 @@ constexpr speed_t INVALID_SPEED = ~static_cast<speed_t>(0);
 //   translation.
 #if (B50 == 1)
 
-LIBC_INLINE constexpr speed_t encode_speed(speed_t speed) { return speed; }
+// Linux asm-generic CBAUDEX / BOTHER bit (0x1000), which lies inside CBAUD
+// (0010017) but is not a discrete Bxxx baud constant. Defined here rather than
+// referencing CBAUDEX because full-build linux/termios-macros.h spells it
+// CBAUDX while overlay host headers define CBAUDEX.
+constexpr speed_t KERNEL_BOTHER = 0010000;
+
+LIBC_INLINE constexpr speed_t encode_speed(speed_t speed) {
+  return speed == KERNEL_BOTHER ? INVALID_SPEED : speed;
+}
 LIBC_INLINE constexpr speed_t decode_speed(speed_t speed) { return speed; }
 
 #else // Overlay mode with numerical speeds (e.g. glibc)

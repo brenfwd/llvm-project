@@ -12,12 +12,17 @@
 //===----------------------------------------------------------------------===//
 
 #include "src/termios/tcsetattr.h"
+
+#include "hdr/errno_macros.h"
 #include "hdr/termios_macros.h"
+#include "hdr/types/speed_t.h"
 #include "hdr/types/struct_termios.h"
+#include "hdr/types/tcflag_t.h"
 #include "src/__support/CPP/algorithm.h"
 #include "src/__support/OSUtil/linux/syscall_wrappers/ioctl.h"
 #include "src/__support/common.h"
 #include "src/__support/libc_errno.h"
+#include "src/__support/macros/config.h"
 #include "src/__support/macros/null_check.h"
 #include "src/termios/linux/kernel_termios.h"
 #include "src/termios/linux/speed_utils.h"
@@ -51,9 +56,17 @@ LLVM_LIBC_FUNCTION(int, tcsetattr, (int fd, int actions, const termios *t)) {
 
   speed_t ospeed = encode_speed(t->c_ospeed);
   speed_t ispeed = t->c_ispeed == 0 ? ospeed : encode_speed(t->c_ispeed);
+  if ((ospeed & ~static_cast<speed_t>(CBAUD)) != 0 ||
+      (ispeed & ~static_cast<speed_t>(CBAUD)) != 0) {
+    libc_errno = EINVAL;
+    return -1;
+  }
 
-  constexpr speed_t NOT_SPEED_MASK = ~static_cast<speed_t>(CBAUD | CIBAUD);
-  kt.c_cflag = (t->c_cflag & NOT_SPEED_MASK) | ospeed | (ispeed << 16);
+  constexpr tcflag_t NOT_SPEED_MASK = ~static_cast<tcflag_t>(CBAUD | CIBAUD);
+  const tcflag_t ENCODED_ISPEED =
+      ispeed == ospeed ? 0 : (static_cast<tcflag_t>(ispeed) << 16);
+  kt.c_cflag = (t->c_cflag & NOT_SPEED_MASK) | static_cast<tcflag_t>(ospeed) |
+               ENCODED_ISPEED;
 
   kt.c_lflag = t->c_lflag;
   kt.c_line = t->c_line;

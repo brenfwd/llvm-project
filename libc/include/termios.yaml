@@ -29,14 +29,14 @@ functions:
   - name: cfsetispeed
     standards:
       - posix
-    return_type: speed_t
+    return_type: int
     arguments:
       - type: struct termios *
       - type: speed_t
   - name: cfsetospeed
     standards:
       - posix
-    return_type: speed_t
+    return_type: int
     arguments:
       - type: struct termios *
       - type: speed_t

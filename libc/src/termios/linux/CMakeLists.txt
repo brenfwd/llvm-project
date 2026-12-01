@@ -158,11 +158,16 @@ add_entrypoint_object(
   DEPENDS
     .kernel_termios
     .speed_utils
+    libc.hdr.errno_macros
     libc.hdr.termios_macros
+    libc.hdr.types.speed_t
     libc.hdr.types.struct_termios
+    libc.hdr.types.tcflag_t
+    libc.src.__support.CPP.algorithm
     libc.src.__support.OSUtil.linux.syscall_wrappers.ioctl
-    libc.src.errno.errno
+    libc.src.__support.libc_errno
     libc.src.__support.macros.null_check
+    libc.src.errno.errno
 )
 
 add_entrypoint_object(
