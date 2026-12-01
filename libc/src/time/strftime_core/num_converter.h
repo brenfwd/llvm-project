@@ -90,6 +90,8 @@ get_int_format(const FormatSection &to_conv, const tm *timeptr) {
     break;
   case 'g': // last 2 digits of ISO year [00-99]
     raw_num = time_reader.get_iso_year() % 100;
+    if (raw_num < 0)
+      raw_num += 100;
     result.pad_to_len = 2;
     break;
   case 'G': // ISO year
@@ -102,15 +104,17 @@ get_int_format(const FormatSection &to_conv, const tm *timeptr) {
     result.pad_to_len = 2;
     break;
   case 'I': // 12-hour format [01-12]
-    raw_num = ((time_reader.get_hour() + 11) % 12) + 1;
+    raw_num = static_cast<intmax_t>(time_reader.get_hour()) % 12;
+    if (raw_num <= 0)
+      raw_num += 12;
     result.pad_to_len = 2;
     break;
-  case 'j':                               // Day of the year [001-366]
-    raw_num = time_reader.get_yday() + 1; // get_yday is 0 indexed
+  case 'j': // Day of the year [001-366]
+    raw_num = static_cast<intmax_t>(time_reader.get_yday()) + 1;
     result.pad_to_len = 3;
     break;
-  case 'm':                              // Month of the year [01-12]
-    raw_num = time_reader.get_mon() + 1; // get_mon is 0 indexed
+  case 'm': // Month of the year [01-12]
+    raw_num = static_cast<intmax_t>(time_reader.get_mon()) + 1;
     result.pad_to_len = 2;
     break;
   case 'M': // Minute of the hour [00-59]
@@ -157,6 +161,8 @@ get_int_format(const FormatSection &to_conv, const tm *timeptr) {
     break;
   case 'y': // Year of the Century [00-99]
     raw_num = time_reader.get_year() % 100;
+    if (raw_num < 0)
+      raw_num += 100;
     result.pad_to_len = 2;
     break;
   case 'Y': // Full year

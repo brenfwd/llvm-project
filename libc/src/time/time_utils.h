@@ -105,7 +105,7 @@ LIBC_INLINE constexpr bool is_leap_year(const int64_t year) {
   return (year & (is_mul_25 ? 15 : 3)) == 0;
 }
 
-LIBC_INLINE constexpr int get_days_in_year(const int year) {
+LIBC_INLINE constexpr int get_days_in_year(const int64_t year) {
   return is_leap_year(year) ? time_constants::DAYS_PER_LEAP_YEAR
                             : time_constants::DAYS_PER_NON_LEAP_YEAR;
 }
@@ -257,8 +257,9 @@ public:
   // returns the year, counting from 1900
   LIBC_INLINE constexpr int get_year_raw() const { return timeptr->tm_year; }
   // returns the year, counting from 0
-  LIBC_INLINE constexpr int get_year() const {
-    return timeptr->tm_year + time_constants::TIME_YEAR_BASE;
+  LIBC_INLINE constexpr int64_t get_year() const {
+    return static_cast<int64_t>(timeptr->tm_year) +
+           time_constants::TIME_YEAR_BASE;
   }
 
   LIBC_INLINE constexpr int is_leap_year() const {
@@ -276,19 +277,22 @@ public:
   }
 
   // returns the week of the current year, with weeks starting on start_day.
-  LIBC_INLINE constexpr int get_week(time_constants::WeekDay start_day) const {
+  LIBC_INLINE constexpr int64_t
+  get_week(time_constants::WeekDay start_day) const {
     using time_constants::DAYS_PER_WEEK;
     // The most recent start_day. The rest of the days into the current week
     // don't count, so ignore them.
-    // Also add 7 to handle start_day > tm_wday
-    const int start_of_cur_week =
-        timeptr->tm_yday -
-        ((timeptr->tm_wday + DAYS_PER_WEEK - start_day) % DAYS_PER_WEEK);
+    const int64_t wday_offset =
+        ((static_cast<int64_t>(timeptr->tm_wday) - start_day) % DAYS_PER_WEEK +
+         DAYS_PER_WEEK) %
+        DAYS_PER_WEEK;
+    const int64_t start_of_cur_week =
+        static_cast<int64_t>(timeptr->tm_yday) - wday_offset;
 
     // The original formula is ceil((start_of_cur_week + 1) / DAYS_PER_WEEK)
     // That becomes (start_of_cur_week + 1 + DAYS_PER_WEEK - 1) / DAYS_PER_WEEK)
     // Which simplifies to (start_of_cur_week + DAYS_PER_WEEK) / DAYS_PER_WEEK
-    const int ceil_weeks_since_start =
+    const int64_t ceil_weeks_since_start =
         (start_of_cur_week + DAYS_PER_WEEK) / DAYS_PER_WEEK;
 
     return ceil_weeks_since_start;
@@ -305,27 +309,31 @@ public:
 
     // The most recent start_day. The rest of the days into the current week
     // don't count, so ignore them.
-    // Also add 7 to handle start_day > tm_wday
-    const int start_of_cur_week =
-        timeptr->tm_yday -
-        ((timeptr->tm_wday + DAYS_PER_WEEK - START_DAY) % DAYS_PER_WEEK);
+    const int64_t wday_offset =
+        ((static_cast<int64_t>(timeptr->tm_wday) - START_DAY) % DAYS_PER_WEEK +
+         DAYS_PER_WEEK) %
+        DAYS_PER_WEEK;
+    const int64_t start_of_cur_week =
+        static_cast<int64_t>(timeptr->tm_yday) - wday_offset;
 
     // if the week starts in the previous year, and also if the 4th of this year
     // is not in this week.
     if (start_of_cur_week < -3) {
-      const int days_into_prev_year =
+      const int64_t days_into_prev_year =
           get_days_in_year(get_year() - 1) + start_of_cur_week;
+      const int64_t prev_year_rem =
+          ((days_into_prev_year % DAYS_PER_WEEK) + DAYS_PER_WEEK) %
+          DAYS_PER_WEEK;
       // Each year has at least 52 weeks, but a year's last week will be 53 if
       // its first week starts in the previous year and its last week ends
       // in the next year. We know get_year() - 1 must extend into get_year(),
       // so here we check if it also extended into get_year() - 2 and add 1 week
       // if it does.
-      return WEEKS_PER_YEAR +
-             ((days_into_prev_year % DAYS_PER_WEEK) > ISO_FIRST_DAY_OF_YEAR);
+      return WEEKS_PER_YEAR + (prev_year_rem > ISO_FIRST_DAY_OF_YEAR);
     }
 
     // subtract 1 to account for yday being 0 indexed
-    const int days_until_end_of_year =
+    const int64_t days_until_end_of_year =
         get_days_in_year(get_year()) - start_of_cur_week - 1;
 
     // if there are less than 3 days from the start of this week to the end of
@@ -336,7 +344,7 @@ public:
 
     // else just calculate the current week like normal.
     const int ceil_weeks_since_start =
-        (start_of_cur_week + DAYS_PER_WEEK) / DAYS_PER_WEEK;
+        static_cast<int>((start_of_cur_week + DAYS_PER_WEEK) / DAYS_PER_WEEK);
 
     // add 1 if this year's first week starts in the previous year.
     const int WEEK_STARTS_IN_PREV_YEAR =
@@ -345,8 +353,8 @@ public:
     return ceil_weeks_since_start + WEEK_STARTS_IN_PREV_YEAR;
   }
 
-  LIBC_INLINE constexpr int get_iso_year() const {
-    const int BASE_YEAR = get_year();
+  LIBC_INLINE constexpr int64_t get_iso_year() const {
+    const int64_t BASE_YEAR = get_year();
     // The ISO year is the same as a standard year for all dates after the start
     // of the first week and before the last week. Since the first ISO week of a
     // year starts on the 4th, anything after that is in this year.
@@ -375,15 +383,16 @@ public:
 
        wday - yday < 7 - 4
       */
-      const int IS_CUR_YEAR = (ISO_WDAY - timeptr->tm_yday <
-                               time_constants::DAYS_PER_WEEK -
-                                   time_constants::ISO_FIRST_DAY_OF_YEAR);
+      const int IS_CUR_YEAR =
+          (static_cast<int64_t>(ISO_WDAY) - timeptr->tm_yday <
+           time_constants::DAYS_PER_WEEK -
+               time_constants::ISO_FIRST_DAY_OF_YEAR);
       return BASE_YEAR - !IS_CUR_YEAR;
     }
 
     // last week
-    const int DAYS_LEFT_IN_YEAR =
-        get_days_in_year(get_year()) - timeptr->tm_yday;
+    const int64_t DAYS_LEFT_IN_YEAR =
+        get_days_in_year(get_year()) - static_cast<int64_t>(timeptr->tm_yday);
     /*
     Similar to above, we're checking if jan 4 (of next year) is in this week. If
     it is, this is in the next year. Note that this also handles the case of
@@ -421,14 +430,14 @@ public:
   /// For example, -04:30 is returned as -430.
   ///
   /// \return Timezone offset in microwave time.
-  LIBC_INLINE constexpr int get_timezone_offset() const {
+  LIBC_INLINE constexpr int64_t get_timezone_offset() const {
 #if defined(__linux__)
     // TODO: This relies on tm_gmtoff which is currently initialized to 0
     // by localtime/gmtime until timezone database is implemented.
     int64_t seconds = timeptr->tm_gmtoff;
     int64_t hours = seconds / 3600;
     int64_t minutes = (seconds % 3600) / 60;
-    return static_cast<int>((hours * 100) + minutes);
+    return (hours * 100) + minutes;
 #else
     return 0;
 #endif
