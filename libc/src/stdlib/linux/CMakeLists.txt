@@ -118,13 +118,17 @@ add_entrypoint_object(
     libc.hdr.signal_macros
     libc.hdr.types.pid_t
     libc.hdr.types.sigset_t
+    libc.hdr.types.size_t
     libc.src.__support.common
+    libc.src.__support.CPP.mutex
     libc.src.__support.error_or
     libc.src.__support.libc_errno
     libc.src.__support.macros.config
     libc.src.__support.OSUtil.linux.shell_fork
     libc.src.__support.OSUtil.linux.sigmask
     libc.src.__support.OSUtil.linux.syscall_wrappers.rt_sigaction
+    libc.src.__support.threads.mutex
+    libc.src.errno.errno
     libc.src.signal.linux.signal_utils
 )
 
