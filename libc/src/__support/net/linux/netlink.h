@@ -17,8 +17,12 @@
 
 #include "hdr/errno_macros.h"
 #include "hdr/net_if_macros.h"
+#include "hdr/stdint_proxy.h"
 #include "hdr/sys_socket_macros.h"
+#include "hdr/types/size_t.h"
+#include "hdr/types/socklen_t.h"
 #include "hdr/types/ssize_t.h"
+#include "hdr/types/struct_sockaddr.h"
 #include "src/__support/CPP/functional.h"
 #include "src/__support/CPP/scope.h"
 #include "src/__support/CPP/span.h"
@@ -28,6 +32,8 @@
 #include "src/__support/common.h"
 #include "src/__support/error_or.h"
 #include "src/__support/libc_assert.h"
+#include "src/__support/macros/attributes.h"
+#include "src/__support/macros/config.h"
 #include "src/string/string_utils.h"
 
 #include <linux/netlink.h>
@@ -59,9 +65,9 @@ using NetlinkMessageHandler =
 enum class DumpResult {
   /// We have received all of the data, and it is consistent.
   Complete,
-  /// The kernel reported that the data changed during the dump, so the
-  /// messages passed to the handler may be inconsistent. The caller should
-  /// discard them and try again.
+  /// The kernel reported that the data changed during the dump, or the receive
+  /// buffer had to be grown after truncation, so the messages passed to the
+  /// handler may be inconsistent. The caller should discard them and try again.
   Interrupted,
 };
 
@@ -71,17 +77,22 @@ template <typename Policy> class NetlinkSocket {
 public:
   /// Size of the initial receive buffer. The kernel limits the size of dump
   /// datagrams to the larger of NLMSG_GOODSIZE (which is at most 8K) and the
-  /// largest buffer we have passed to recvfrom, so they always fit.
-  /// (RTM_GETLINK dumps requesting extended information via IFLA_EXT_MASK can
-  /// be larger, but that requires an attribute in the request, and dump()
-  /// never sends any.)
+  /// largest buffer we have passed to recvfrom, so they always fit unless a
+  /// single message exceeds NLMSG_GOODSIZE.
   static constexpr size_t NLMSG_BUFFER_SIZE = 8192;
 
   /// Size of the buffer we switch to if the dump gets interrupted. A larger
   /// buffer means fewer datagrams, and so less time for the data to change
-  /// while we are reading it. The kernel caps the size of dump datagrams at (a
-  /// bit less than) 32K, so there is no point in going any higher.
+  /// while we are reading it.
   static constexpr size_t NLMSG_LARGE_BUFFER_SIZE = 32768;
+
+  /// Upper bound on dynamically grown receive buffers when MSG_TRUNC reports a
+  /// larger Netlink datagram.
+  static constexpr size_t NLMSG_MAX_BUFFER_SIZE = 1024 * 1024;
+
+  /// Maximum number of non-kernel datagrams skipped within a single dump()
+  /// call before returning EAGAIN.
+  static constexpr size_t MAX_IGNORED_DATAGRAMS = 64;
 
   LIBC_INLINE NetlinkSocket() = default;
   NetlinkSocket(const NetlinkSocket &) = delete;
@@ -119,9 +130,9 @@ public:
   /// Sends a dump request of the given type, using the provided struct (e.g.
   /// struct ifinfomsg) as the payload, and calls the handler for every message
   /// of type `reply_type` in the response. Returns DumpResult::Interrupted if
-  /// the kernel reported that the data changed during the dump. In that case,
-  /// the following dumps on this socket use a larger receive buffer (if we
-  /// manage to allocate it), to reduce the chance of another interruption.
+  /// the kernel reported that the data changed during the dump, or if a
+  /// datagram was truncated (in which case the socket is reopened with a larger
+  /// buffer so the caller can retry).
   ///
   /// Returns an error if sending the request or receiving the response fails,
   /// if the kernel or the handler reported an error, or if the response is
@@ -137,10 +148,31 @@ public:
 
 private:
   int fd = -1;
-  /// The buffer we switch to after an interrupted dump. Once we have used it,
-  /// we have to keep using it, as the kernel may now send datagrams of up to
-  /// that size.
+  /// Heap receive buffer allocated after an interrupted or truncated dump. Once
+  /// we have used a larger buffer, we keep using it.
   cpp::unique_ptr<uint8_t[]> large_buf;
+  size_t large_buf_size = 0;
+
+  LIBC_INLINE bool ensure_large_buf(size_t min_size) {
+    LIBC_ASSERT(min_size <= NLMSG_MAX_BUFFER_SIZE);
+    size_t aligned = NLMSG_ALIGN(min_size);
+    size_t target =
+        aligned > NLMSG_LARGE_BUFFER_SIZE ? aligned : NLMSG_LARGE_BUFFER_SIZE;
+    if (large_buf_size >= target)
+      return true;
+    CheckedPtr<uint8_t[]> new_buf =
+        make_unique_for_overwrite<uint8_t[]>(target);
+    if (!new_buf)
+      return false;
+    large_buf = new_buf.take_unique();
+    large_buf_size = target;
+    return true;
+  }
+
+  LIBC_INLINE ErrorOr<void> reopen() {
+    close_ignoring_errors();
+    return open();
+  }
 
   /// Sends a dump request of the given type, with the given payload.
   template <typename Header>
@@ -184,29 +216,51 @@ NetlinkSocket<Policy>::dump(uint16_t type, const Header &payload,
   alignas(struct nlmsghdr) uint8_t stack_buf[NLMSG_BUFFER_SIZE];
   cpp::span<uint8_t> buf(stack_buf);
   if (large_buf)
-    buf = {large_buf.get(), NLMSG_LARGE_BUFFER_SIZE};
+    buf = {large_buf.get(), large_buf_size};
 
   bool interrupted = false;
+  size_t ignored_datagrams = 0;
   // The dump can come in multiple datagrams. Keep reading until we get the
   // NLMSG_DONE message. We need to do that even if the dump was interrupted,
   // as the kernel won't start a new dump on this socket until this one is
   // done.
   while (true) {
-    ErrorOr<ssize_t> recv_res =
-        Policy::recvfrom(fd, buf.data(), buf.size(), 0, nullptr, nullptr);
+    struct sockaddr_nl src_addr = {};
+    socklen_t addrlen = sizeof(src_addr);
+    ErrorOr<ssize_t> recv_res = Policy::recvfrom(
+        fd, buf.data(), buf.size(), MSG_TRUNC,
+        reinterpret_cast<struct sockaddr *>(&src_addr), &addrlen);
     if (!recv_res.has_value())
       return Error(recv_res.error());
+    // Ignore datagrams that do not come from the kernel (nl_pid == 0).
+    if (addrlen < sizeof(src_addr) || src_addr.nl_family != AF_NETLINK ||
+        src_addr.nl_pid != 0) {
+      if (++ignored_datagrams > MAX_IGNORED_DATAGRAMS)
+        return Error(EAGAIN);
+      continue;
+    }
     // A netlink socket should never return an empty datagram. Bail out
     // instead of spinning if it does.
-    if (*recv_res == 0)
+    if (*recv_res <= 0)
       return Error(EIO);
 
-    ErrorOr<bool> parse_res =
-        parse_netlink_messages(buf.first(static_cast<size_t>(*recv_res)),
-                               reply_type, handler, interrupted);
-    if (!parse_res.has_value())
-      return Error(parse_res.error());
-    if (*parse_res)
+    size_t pkt_len = static_cast<size_t>(*recv_res);
+    if (pkt_len > buf.size()) {
+      if (pkt_len > NLMSG_MAX_BUFFER_SIZE)
+        return Error(EMSGSIZE);
+      if (!ensure_large_buf(pkt_len))
+        return Error(ENOMEM);
+      if (ErrorOr<void> reopen_res = reopen(); !reopen_res.has_value())
+        return Error(reopen_res.error());
+      close_on_error.release();
+      return DumpResult::Interrupted;
+    }
+
+    ErrorOr<bool> done = parse_netlink_messages(buf.first(pkt_len), reply_type,
+                                                handler, interrupted);
+    if (!done.has_value())
+      return Error(done.error());
+    if (*done)
       break;
   }
   close_on_error.release();
@@ -214,15 +268,10 @@ NetlinkSocket<Policy>::dump(uint16_t type, const Header &payload,
   if (!interrupted)
     return DumpResult::Complete;
 
-  if (!large_buf) {
-    // The caller will probably want to try again. Use a larger buffer for
-    // that, to reduce the chance of another interruption. If the allocation
-    // fails, we keep using the stack buffer.
-    CheckedPtr<uint8_t[]> new_buf =
-        make_unique_for_overwrite<uint8_t[]>(NLMSG_LARGE_BUFFER_SIZE);
-    if (new_buf)
-      large_buf = new_buf.take_unique();
-  }
+  // The caller will probably want to try again. Use a larger buffer for that,
+  // to reduce the chance of another interruption. If the allocation fails, we
+  // keep using the current buffer.
+  ensure_large_buf(NLMSG_LARGE_BUFFER_SIZE);
   return DumpResult::Interrupted;
 }
 
@@ -291,6 +340,8 @@ LIBC_INLINE ErrorOr<bool> NetlinkSocket<Policy>::parse_netlink_messages(
 /// message payload, or nullptr if the message is too short to contain it.
 template <typename Header>
 LIBC_INLINE Header *get_nlmsg_header(struct nlmsghdr &nh) {
+  // *_PAYLOAD(&nh) subtracts NLMSG_SPACE(sizeof(Header)) from nh.nlmsg_len.
+  static_assert(NLMSG_SPACE(sizeof(Header)) == NLMSG_LENGTH(sizeof(Header)));
   if (nh.nlmsg_len < NLMSG_LENGTH(sizeof(Header)))
     return nullptr;
   return static_cast<Header *>(NLMSG_DATA(&nh));
