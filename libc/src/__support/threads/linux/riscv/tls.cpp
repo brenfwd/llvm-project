@@ -40,13 +40,15 @@ namespace LIBC_NAMESPACE_DECL {
                            MAP_ANONYMOUS | MAP_PRIVATE, -1, 0);
   if (!mmap_ret.has_value())
     linux_syscalls::exit(1);
-  uintptr_t thread_ptr = uintptr_t(mmap_ret.value());
-  uintptr_t tls_addr = thread_ptr + TCB_SIZE + padding;
+  // Align tls_addr within TCB_SIZE + padding + app.tls.size while keeping the
+  // raw mmap base address in tls_descriptor.addr for cleanup_tls.
+  uintptr_t map_addr = reinterpret_cast<uintptr_t>(mmap_ret.value());
+  uintptr_t tls_addr = (map_addr + TCB_SIZE + ALIGNMENT_MASK) & ~ALIGNMENT_MASK;
   inline_memcpy(reinterpret_cast<char *>(tls_addr),
                 reinterpret_cast<const char *>(app.tls.address),
                 app.tls.init_size);
   tls_descriptor.size = alloc_size;
-  tls_descriptor.addr = thread_ptr;
+  tls_descriptor.addr = map_addr;
   tls_descriptor.tp = tls_addr;
 }
 

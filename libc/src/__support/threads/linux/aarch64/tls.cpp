@@ -47,19 +47,24 @@ namespace LIBC_NAMESPACE_DECL {
     padding += (ALIGNMENT_MASK - diff) + 1;
 
   uintptr_t alloc_size = TCB_SIZE + padding + app.tls.size;
+  if (app.tls.align > app.page_size)
+    alloc_size += ALIGNMENT_MASK;
 
   ErrorOr<void *> mmap_ret =
       linux_syscalls::mmap(nullptr, alloc_size, PROT_READ | PROT_WRITE,
                            MAP_ANONYMOUS | MAP_PRIVATE, -1, 0);
   if (!mmap_ret.has_value())
     linux_syscalls::exit(1);
-  uintptr_t thread_ptr = uintptr_t(mmap_ret.value());
+  // Align the thread pointer up to app.tls.align while keeping the raw mmap
+  // base address in tls_descriptor.addr for cleanup_tls.
+  uintptr_t map_addr = reinterpret_cast<uintptr_t>(mmap_ret.value());
+  uintptr_t thread_ptr = (map_addr + ALIGNMENT_MASK) & ~ALIGNMENT_MASK;
   uintptr_t tls_addr = thread_ptr + TCB_SIZE + padding;
   inline_memcpy(reinterpret_cast<char *>(tls_addr),
                 reinterpret_cast<const char *>(app.tls.address),
                 app.tls.init_size);
   tls_descriptor.size = alloc_size;
-  tls_descriptor.addr = thread_ptr;
+  tls_descriptor.addr = map_addr;
   tls_descriptor.tp = thread_ptr;
 }
 
