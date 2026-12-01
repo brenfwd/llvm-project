@@ -7,9 +7,14 @@ add_libc_test(
   SRCS
     termios_test.cpp
   DEPENDS
-    libc.include.termios
+    libc.hdr.errno_macros
+    libc.hdr.fcntl_macros
     libc.hdr.termios_macros
+    libc.hdr.types.speed_t
     libc.hdr.types.struct_termios
+    libc.hdr.types.tcflag_t
+    libc.include.termios
+    libc.src.__support.CPP.scope
     libc.src.fcntl.open
     libc.src.termios.cfgetispeed
     libc.src.termios.cfgetospeed
