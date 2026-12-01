@@ -19,18 +19,33 @@
 #include "pthread_attr_t.h"
 #include "union_sigval.h"
 
+#ifdef __linux__
+struct sigevent {
+  union sigval sigev_value;
+  int sigev_signo;
+  int sigev_notify;
+  union {
+    int __sigev_pad[(64 - sizeof(int) * 2 - sizeof(union sigval)) /
+                    sizeof(int)];
+    pid_t __sigev_tid;
+    struct {
+      void (*__sigev_function)(union sigval);
+      pthread_attr_t *__sigev_attribute;
+    } __sigev_thread;
+  } __sigev_un;
+};
+
+#define sigev_notify_function __sigev_un.__sigev_thread.__sigev_function
+#define sigev_notify_attributes __sigev_un.__sigev_thread.__sigev_attribute
+#define sigev_notify_thread_id __sigev_un.__sigev_tid
+#else
 struct sigevent {
   int sigev_notify;
   int sigev_signo;
   union sigval sigev_value;
   void (*sigev_notify_function)(union sigval);
   pthread_attr_t *sigev_notify_attributes;
-#ifdef __linux__
-  pid_t sigev_notify_thread_id;
-#endif
 };
-
-// Self-define for compatibility with code assuming a macro.
-#define sigev_notify_thread_id sigev_notify_thread_id
+#endif
 
 #endif // LLVM_LIBC_TYPES_STRUCT_SIGEVENT_H
