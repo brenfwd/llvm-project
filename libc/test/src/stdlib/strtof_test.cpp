@@ -210,3 +210,21 @@ TEST_F(LlvmLibcStrToFTest, NaNWithParenthesesValidSequenceInvalidNumberTests) {
       "NaN(1234567890qwertyuiopasdfghjklzxcvbnmQWERTYUIOPASDFGHJKLZXCVBNM_)",
       68, 0x7fc00000);
 }
+
+TEST_F(LlvmLibcStrToFTest, ZeroWithOutOfRangeExponent) {
+  auto check_zero = [](const char *input, ptrdiff_t expected_len,
+                       float expected) {
+    char *str_end = nullptr;
+    float result = LIBC_NAMESPACE::strtof(input, &str_end);
+    EXPECT_EQ(str_end - input, expected_len);
+    EXPECT_FP_EQ(expected, result);
+    ASSERT_ERRNO_SUCCESS();
+  };
+
+  check_zero("0e9999999999", 12, 0x0.0p+0f);
+  check_zero("-0e-9999999999", 14, -0x0.0p+0f);
+  check_zero("0x0p9999999999", 14, 0x0.0p+0f);
+  check_zero("-0x0p-9999999999", 16, -0x0.0p+0f);
+  check_zero("0.000e9999999999", 16, 0x0.0p+0f);
+  check_zero("0x0.000p9999999999", 18, 0x0.0p+0f);
+}

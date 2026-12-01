@@ -265,3 +265,22 @@ TEST_F(LlvmLibcStrToLDTest, NaNTests) {
            SELECT_CONST(0x7ff8000000000000, (UInt128(0x7fffc00000) << 40),
                         (UInt128(0x7fff800000000000) << 64)));
 }
+
+TEST_F(LlvmLibcStrToLDTest, ZeroWithOutOfRangeExponent) {
+  using FPBits = LIBC_NAMESPACE::fputil::FPBits<long double>;
+  auto check_zero = [](const char *input, ptrdiff_t expected_len,
+                       long double expected) {
+    char *str_end = nullptr;
+    long double result = LIBC_NAMESPACE::strtold(input, &str_end);
+    EXPECT_EQ(str_end - input, expected_len);
+    EXPECT_EQ(FPBits(result).uintval(), FPBits(expected).uintval());
+    ASSERT_ERRNO_SUCCESS();
+  };
+
+  check_zero("0e9999999999", 12, 0x0.0p+0L);
+  check_zero("-0e-9999999999", 14, -0x0.0p+0L);
+  check_zero("0x0p9999999999", 14, 0x0.0p+0L);
+  check_zero("-0x0p-9999999999", 16, -0x0.0p+0L);
+  check_zero("0.000e9999999999", 16, 0x0.0p+0L);
+  check_zero("0x0.000p9999999999", 18, 0x0.0p+0L);
+}
