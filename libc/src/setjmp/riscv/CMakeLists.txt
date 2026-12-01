@@ -9,6 +9,7 @@ add_entrypoint_object(
   COMPILE_OPTIONS
     ${libc_opt_high_flag}
     -fomit-frame-pointer
+    -fno-stack-protector
 )
 
 if(TARGET libc.src.setjmp.sigsetjmp_epilogue)
@@ -38,4 +39,5 @@ add_entrypoint_object(
   COMPILE_OPTIONS
     ${libc_opt_high_flag}
     -fomit-frame-pointer
+    -fno-stack-protector
 )
