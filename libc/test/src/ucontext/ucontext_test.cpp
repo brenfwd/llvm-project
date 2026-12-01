@@ -74,3 +74,74 @@ TEST(LlvmLibcUcontextTest, SignalMaskTest) {
 }
 
 } // namespace LIBC_NAMESPACE
+
+#ifdef __x86_64__
+TEST(LlvmLibcUcontextTest, NullFpregsPointer) {
+  constexpr unsigned int MXCSR_RC_MASK = 0x6000U;
+  constexpr unsigned int MXCSR_RC_TOWARD_ZERO = 0x6000U;
+  static volatile int jumped = 0;
+  static volatile unsigned int saved_mxcsr = 0;
+  static volatile unsigned int expected_rc = 0;
+  jumped = 0;
+
+  ucontext_t ctx;
+  ASSERT_EQ(LIBC_NAMESPACE::getcontext(&ctx), 0);
+  if (!jumped) {
+    jumped = 1;
+    ASSERT_NE(ctx.uc_mcontext.fpregs, nullptr);
+    saved_mxcsr = ctx.uc_mcontext.fpregs->mxcsr;
+    expected_rc = ((saved_mxcsr & MXCSR_RC_MASK) == MXCSR_RC_TOWARD_ZERO)
+                      ? 0U
+                      : MXCSR_RC_TOWARD_ZERO;
+    unsigned int live_mxcsr = (saved_mxcsr & ~MXCSR_RC_MASK) | expected_rc;
+    asm volatile("ldmxcsr %0" : : "m"(live_mxcsr));
+    // Set reserved MXCSR bits in __fpregs_mem so reading it faults.
+    ctx.uc_mcontext.fpregs->mxcsr = 0xFFFF0000U;
+    ctx.uc_mcontext.fpregs = nullptr;
+    LIBC_NAMESPACE::setcontext(&ctx);
+    ASSERT_FALSE(true);
+  }
+
+  unsigned int actual_mxcsr = 0;
+  asm volatile("stmxcsr %0" : "=m"(actual_mxcsr));
+  unsigned int restore_mxcsr = saved_mxcsr;
+  asm volatile("ldmxcsr %0" : : "m"(restore_mxcsr));
+  EXPECT_EQ(jumped, 1);
+  EXPECT_EQ(actual_mxcsr & MXCSR_RC_MASK, expected_rc);
+}
+
+TEST(LlvmLibcUcontextTest, ExternalFpregsPointer) {
+  constexpr unsigned int MXCSR_RC_MASK = 0x6000U;
+  constexpr unsigned int MXCSR_RC_TOWARD_ZERO = 0x6000U;
+  static volatile int jumped = 0;
+  static volatile unsigned int saved_mxcsr = 0;
+  static volatile unsigned int expected_rc = 0;
+  alignas(16) static _libc_fpstate external_fp;
+  jumped = 0;
+
+  ucontext_t ctx;
+  ASSERT_EQ(LIBC_NAMESPACE::getcontext(&ctx), 0);
+  if (!jumped) {
+    jumped = 1;
+    ASSERT_NE(ctx.uc_mcontext.fpregs, nullptr);
+    saved_mxcsr = ctx.uc_mcontext.fpregs->mxcsr;
+    expected_rc = ((saved_mxcsr & MXCSR_RC_MASK) == MXCSR_RC_TOWARD_ZERO)
+                      ? 0U
+                      : MXCSR_RC_TOWARD_ZERO;
+    external_fp = *ctx.uc_mcontext.fpregs;
+    external_fp.mxcsr = (saved_mxcsr & ~MXCSR_RC_MASK) | expected_rc;
+    // Set reserved MXCSR bits in __fpregs_mem so reading it faults.
+    ctx.uc_mcontext.fpregs->mxcsr = 0xFFFF0000U;
+    ctx.uc_mcontext.fpregs = &external_fp;
+    LIBC_NAMESPACE::setcontext(&ctx);
+    ASSERT_FALSE(true);
+  }
+
+  unsigned int actual_mxcsr = 0;
+  asm volatile("stmxcsr %0" : "=m"(actual_mxcsr));
+  unsigned int restore_mxcsr = saved_mxcsr;
+  asm volatile("ldmxcsr %0" : : "m"(restore_mxcsr));
+  EXPECT_EQ(jumped, 1);
+  EXPECT_EQ(actual_mxcsr & MXCSR_RC_MASK, expected_rc);
+}
+#endif
