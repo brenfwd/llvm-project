@@ -128,6 +128,18 @@ add_libc_test(
 )
 
 add_libc_test(
+  sigevent_test
+  SUITE
+    libc-include-tests
+  SRCS
+    sigevent_test.cpp
+  DEPENDS
+    libc.include.llvm-libc-macros.offsetof_macro
+    libc.include.llvm-libc-types.pid_t
+    libc.include.llvm-libc-types.struct_sigevent
+)
+
+add_libc_test(
   issubnormal_test
   SUITE
     libc-include-tests
