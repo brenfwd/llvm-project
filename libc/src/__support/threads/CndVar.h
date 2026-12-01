@@ -339,9 +339,11 @@ public:
               mutex_futex, cpp::nullopt, /*wake_limit=*/0,
               /*requeue_limit=*/1,
               /*is_shared=*/false);
-          if (!res.has_value()) // cannot requeue on this system
+          if (!res.has_value()) {
+            // cannot requeue on this system
             next_waiter->barrier.wake(/*is_shared=*/false);
-          else if (res.value() > 0) {
+          } else {
+            // FUTEX_REQUEUE with wake_limit=0 can return 0 after requeuing.
             next_waiter->state.store(Requeued, cpp::MemoryOrder::RELAXED);
             mutex->get_raw_futex().store(RawMutex::IN_CONTENTION);
           }
