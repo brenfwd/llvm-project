@@ -18,6 +18,7 @@
 #include "src/__support/common.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/macros/null_check.h" // LIBC_CRASH_ON_NULLPTR
+#include "src/__support/wctype_utils.h"
 
 namespace LIBC_NAMESPACE_DECL {
 
@@ -27,7 +28,7 @@ LLVM_LIBC_FUNCTION(int, wmemcmp,
   LIBC_CRASH_ON_NULLPTR(s2);
   for (size_t i = 0; i < n; ++i) {
     if (s1[i] != s2[i])
-      return (int)(s1[i] - s2[i]);
+      return internal::threeway_cmp_single(s1[i], s2[i]);
   }
   // If it reaches the end, all n values must be the same.
   return 0;

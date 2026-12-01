@@ -16,7 +16,9 @@
 #include "hdr/types/size_t.h"
 #include "hdr/types/wchar_t.h"
 #include "src/__support/common.h"
+#include "src/__support/macros/config.h"
 #include "src/__support/macros/null_check.h"
+#include "src/__support/wctype_utils.h"
 
 namespace LIBC_NAMESPACE_DECL {
 
@@ -27,7 +29,7 @@ LLVM_LIBC_FUNCTION(int, wcscmp, (const wchar_t *left, const wchar_t *right)) {
   for (; *left && (*left == *right); ++left, ++right)
     ;
 
-  return *left - *right;
+  return internal::threeway_cmp_single(*left, *right);
 }
 
 } // namespace LIBC_NAMESPACE_DECL

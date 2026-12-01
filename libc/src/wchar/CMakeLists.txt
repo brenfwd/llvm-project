@@ -315,6 +315,7 @@ add_entrypoint_object(
     wcscmp.h
   DEPENDS
     libc.hdr.wchar_macros
+    libc.src.__support.wctype_utils
 )
 
 add_entrypoint_object(
@@ -325,6 +326,7 @@ add_entrypoint_object(
     wcscoll.h
   DEPENDS
     libc.hdr.wchar_macros
+    libc.src.__support.wctype_utils
 )
 
 add_entrypoint_object(
@@ -370,6 +372,7 @@ add_entrypoint_object(
   DEPENDS
     libc.hdr.wchar_macros
     libc.hdr.types.size_t
+    libc.src.__support.wctype_utils
 )
 
 add_entrypoint_object(
@@ -437,6 +440,7 @@ add_entrypoint_object(
     libc.hdr.types.size_t
     libc.hdr.wchar_macros
     libc.src.__support.macros.null_check
+    libc.src.__support.wctype_utils
 )
 
 add_entrypoint_object(
