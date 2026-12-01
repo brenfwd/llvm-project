@@ -11,13 +11,19 @@
 ///
 //===----------------------------------------------------------------------===//
 
+#include "hdr/errno_macros.h"
 #include "hdr/types/mbstate_t.h"
+#include "hdr/types/size_t.h"
+#include "hdr/types/wchar_t.h"
 #include "src/__support/macros/null_check.h"
+#include "src/__support/wchar/mbstate.h"
 #include "src/string/memset.h"
 #include "src/wchar/wcsnrtombs.h"
 #include "test/UnitTest/ErrnoCheckingTest.h"
+#include "test/UnitTest/ErrnoSetterMatcher.h"
 #include "test/UnitTest/Test.h"
 
+using LIBC_NAMESPACE::testing::ErrnoSetterMatcher::Fails;
 using LlvmLibcWcsnrtombs = LIBC_NAMESPACE::testing::ErrnoCheckingTest;
 
 // these tests are fairly simple as this function just calls into the internal
@@ -194,4 +200,21 @@ TEST_F(LlvmLibcWcsnrtombs, NullState) {
   ASSERT_EQ(mbs[2], '\xA4');
   ASSERT_EQ(mbs[3], '\xA1');
   ASSERT_EQ(mbs[4], '\x01');
+}
+
+TEST_F(LlvmLibcWcsnrtombs, NonInitialMBState) {
+  const wchar_t src[] = L"test";
+  const wchar_t *cur = src;
+  char mbs[16] = {};
+
+  LIBC_NAMESPACE::internal::mbstate partial_state{0x02, 1, 2};
+  auto *state = reinterpret_cast<mbstate_t *>(&partial_state);
+  EXPECT_THAT(LIBC_NAMESPACE::wcsnrtombs(nullptr, &cur, 4, 0, state),
+              Fails<size_t>(EINVAL, static_cast<size_t>(-1)));
+  EXPECT_EQ(cur, src);
+
+  partial_state = {0x02, 1, 2};
+  EXPECT_THAT(LIBC_NAMESPACE::wcsnrtombs(mbs, &cur, 4, sizeof(mbs), state),
+              Fails<size_t>(EINVAL, static_cast<size_t>(-1)));
+  EXPECT_EQ(cur, src);
 }

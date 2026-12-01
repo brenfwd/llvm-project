@@ -142,12 +142,14 @@ add_libc_test(
     wcrtomb_test.cpp
   DEPENDS
     libc.hdr.errno_macros
-    libc.src.wchar.wcrtomb
-    libc.src.string.memset
-    libc.hdr.types.wchar_t
     libc.hdr.types.mbstate_t
+    libc.hdr.types.size_t
+    libc.hdr.types.wchar_t
     libc.src.__support.wchar.mbstate
+    libc.src.string.memset
+    libc.src.wchar.wcrtomb
     libc.test.UnitTest.ErrnoCheckingTest
+    libc.test.UnitTest.ErrnoSetterMatcher
 )
 
 add_libc_test(
@@ -171,11 +173,15 @@ add_libc_test(
   SRCS
     wcsnrtombs_test.cpp
   DEPENDS
+    libc.hdr.errno_macros
+    libc.hdr.types.mbstate_t
+    libc.hdr.types.size_t
+    libc.hdr.types.wchar_t
+    libc.src.__support.wchar.mbstate
+    libc.src.string.memset
     libc.src.wchar.wcsnrtombs
     libc.test.UnitTest.ErrnoCheckingTest
-    libc.hdr.types.wchar_t
-    libc.src.string.memset
-    libc.hdr.types.mbstate_t
+    libc.test.UnitTest.ErrnoSetterMatcher
 )
 
 add_libc_test(

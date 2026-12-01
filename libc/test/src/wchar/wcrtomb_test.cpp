@@ -13,13 +13,17 @@
 
 #include "hdr/errno_macros.h"
 #include "hdr/types/mbstate_t.h"
+#include "hdr/types/size_t.h"
 #include "hdr/types/wchar_t.h"
 #include "src/__support/wchar/mbstate.h"
 #include "src/string/memset.h"
 #include "src/wchar/wcrtomb.h"
 #include "test/UnitTest/ErrnoCheckingTest.h"
+#include "test/UnitTest/ErrnoSetterMatcher.h"
 #include "test/UnitTest/Test.h"
 
+using LIBC_NAMESPACE::testing::ErrnoSetterMatcher::Fails;
+using LIBC_NAMESPACE::testing::ErrnoSetterMatcher::Succeeds;
 using LlvmLibcWCRToMBTest = LIBC_NAMESPACE::testing::ErrnoCheckingTest;
 
 TEST_F(LlvmLibcWCRToMBTest, OneByte) {
@@ -118,4 +122,33 @@ TEST_F(LlvmLibcWCRToMBTest, InvalidMBState) {
   size_t cnt = LIBC_NAMESPACE::wcrtomb(mb, wc, state);
   ASSERT_EQ(cnt, static_cast<size_t>(-1));
   ASSERT_ERRNO_EQ(EINVAL);
+}
+
+TEST_F(LlvmLibcWCRToMBTest, NonInitialMBState) {
+  char mb[4] = {'Z', 'Z', 'Z', 'Z'};
+
+  // An incomplete multibyte-to-wide conversion state must fail with EINVAL for
+  // non-NUL wide characters.
+  LIBC_NAMESPACE::internal::mbstate partial_state{0x02, 1, 2};
+  auto *state = reinterpret_cast<mbstate_t *>(&partial_state);
+  EXPECT_THAT(LIBC_NAMESPACE::wcrtomb(mb, L'A', state),
+              Fails<size_t>(EINVAL, static_cast<size_t>(-1)));
+
+  // wcrtomb(nullptr, wc, ps) is equivalent to wcrtomb(buf, L'\0', ps) and
+  // resets a valid non-initial conversion state to the initial state.
+  partial_state = {0x02, 1, 2};
+  ASSERT_THAT(LIBC_NAMESPACE::wcrtomb(nullptr, L'X', state),
+              Succeeds<size_t>(1));
+  EXPECT_EQ(partial_state.bytes_stored, static_cast<uint8_t>(0));
+  EXPECT_EQ(partial_state.total_bytes, static_cast<uint8_t>(0));
+  ASSERT_THAT(LIBC_NAMESPACE::wcrtomb(mb, L'A', state), Succeeds<size_t>(1));
+  EXPECT_EQ(mb[0], 'A');
+
+  // Explicit L'\0' also stores a null byte and resets the state.
+  partial_state = {0x02, 1, 2};
+  mb[0] = 'Z';
+  ASSERT_THAT(LIBC_NAMESPACE::wcrtomb(mb, L'\0', state), Succeeds<size_t>(1));
+  EXPECT_EQ(mb[0], '\0');
+  EXPECT_EQ(partial_state.bytes_stored, static_cast<uint8_t>(0));
+  EXPECT_EQ(partial_state.total_bytes, static_cast<uint8_t>(0));
 }
