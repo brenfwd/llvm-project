@@ -54,3 +54,19 @@ TEST(LlvmLibcRandTest, SetSeed) {
     EXPECT_EQ(results[i], val);
   }
 }
+
+TEST(LlvmLibcRandTest, ZeroSeed) {
+  constexpr size_t NUM_RESULTS = 10;
+  int seed_one[NUM_RESULTS];
+  LIBC_NAMESPACE::srand(1);
+  for (size_t i = 0; i < NUM_RESULTS; ++i) {
+    seed_one[i] = LIBC_NAMESPACE::rand();
+    ASSERT_GE(seed_one[i], 0);
+    ASSERT_LE(seed_one[i], RAND_MAX);
+  }
+  EXPECT_NE(seed_one[0], 0);
+
+  LIBC_NAMESPACE::srand(0);
+  for (size_t i = 0; i < NUM_RESULTS; ++i)
+    EXPECT_EQ(LIBC_NAMESPACE::rand(), seed_one[i]);
+}
