@@ -25,12 +25,21 @@ add_libc_test(
   SRCS
     select_failure_test.cpp
   DEPENDS
+    libc.hdr.errno_macros
+    libc.hdr.signal_macros
     libc.hdr.sys_select_macros
+    libc.hdr.sys_time_macros
     libc.hdr.types.fd_set
+    libc.hdr.types.struct_itimerval
+    libc.hdr.types.struct_sigaction
     libc.hdr.types.struct_timeval
-    libc.include.unistd
+    libc.hdr.types.time_t
+    libc.src.__support.CPP.limits
+    libc.src.__support.CPP.scope
+    libc.src.signal.sigaction
+    libc.src.signal.sigemptyset
     libc.src.sys.select.select
-    libc.src.unistd.read
+    libc.src.sys.time.setitimer
     libc.test.UnitTest.ErrnoCheckingTest
     libc.test.UnitTest.ErrnoSetterMatcher
 )
