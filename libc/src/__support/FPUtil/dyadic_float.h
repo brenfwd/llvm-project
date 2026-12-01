@@ -62,7 +62,9 @@ rounding_direction(const LIBC_NAMESPACE::UInt<Bits> &value, size_t rshift,
     // the bit that will end up in the units place is 0, in which
     // case tie-break-to-even says round down.
     bool round_bit = rshift < Bits ? value.get_bit(rshift) : 0;
-    return round_bit != 0 || (value << (Bits - rshift + 1)) != 0 ? +1 : -1;
+    return round_bit != 0 || (rshift > 1 && (value << (Bits - rshift + 1)) != 0)
+               ? +1
+               : -1;
   } else {
     return -1;
   }
@@ -74,7 +76,10 @@ rounding_direction(const LIBC_NAMESPACE::UInt<Bits> &value, size_t rshift,
       // the bit that will end up in the units place is 0, in which
       // case tie-break-to-even says round down.
       bool round_bit = rshift < Bits ? value.get_bit(rshift) : 0;
-      return round_bit != 0 || (value << (Bits - rshift + 1)) != 0 ? +1 : -1;
+      return round_bit != 0 ||
+                     (rshift > 1 && (value << (Bits - rshift + 1)) != 0)
+                 ? +1
+                 : -1;
     } else {
       return -1;
     }
