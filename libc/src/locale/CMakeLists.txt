@@ -49,6 +49,8 @@ add_entrypoint_object(
   HDRS
     duplocale.h
   DEPENDS
+    .locale
+    libc.hdr.locale_macros
     libc.hdr.types.locale_t
 )
 
