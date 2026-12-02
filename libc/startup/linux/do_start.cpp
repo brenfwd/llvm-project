@@ -185,12 +185,6 @@ static TLSDescriptor tls;
   _r_debug.r_state = RT_CONSISTENT;
   _r_debug.r_ldbase = base;
 
-  // Process IRELATIVE relocations (ifunc resolvers).
-  // Skips when no ifuncs are present in the binary.
-  if (reinterpret_cast<uintptr_t>(__rela_iplt_start) !=
-      reinterpret_cast<uintptr_t>(__rela_iplt_end))
-    apply_irelative_relocs(base, hwcap, hwcap2);
-
   if (tls_phdr) {
     app.tls.address = tls_phdr->p_vaddr + base;
     app.tls.size = tls_phdr->p_memsz;
@@ -207,6 +201,12 @@ static TLSDescriptor tls;
     linux_syscalls::exit_group(1);
 
   get_tcb(tls.tp)->attrib = &main_thread_attrib;
+
+  // Process IRELATIVE relocations after TLS and the thread pointer are
+  // initialized so resolvers can read thread-local state.
+  if (reinterpret_cast<uintptr_t>(__rela_iplt_start) !=
+      reinterpret_cast<uintptr_t>(__rela_iplt_end))
+    apply_irelative_relocs(base, hwcap, hwcap2);
 
   // This needs to happen before the init array callbacks, as global
   // constructors can already create threads.
