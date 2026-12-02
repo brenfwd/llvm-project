@@ -10,6 +10,7 @@
 #include "hdr/elf_macros.h"
 #include "hdr/elf_proxy.h"
 #include "hdr/link_macros.h"
+#include "hdr/stdint_proxy.h"
 #include "src/__support/macros/config.h"
 
 namespace LIBC_NAMESPACE_DECL {
@@ -24,20 +25,21 @@ static constexpr unsigned get_r_type(uintptr_t info) {
 #endif
 }
 
-void apply_irelative_relocs(intptr_t base, unsigned long /*hwcap*/,
+void apply_irelative_relocs(intptr_t base, unsigned long hwcap,
                             unsigned long /*hwcap2*/) {
   for (const ElfW(Rela) *rela = __rela_iplt_start; rela != __rela_iplt_end;
        ++rela) {
     if (get_r_type(rela->r_info) != R_RISCV_IRELATIVE)
       continue;
 
-    // RISC-V resolvers take no arguments (same as x86_64).
+    // RISC-V resolvers receive (uint64_t hwcap, __riscv_hwprobe_t, void *).
     // Use unsigned arithmetic to avoid undefined behavior on signed overflow,
     // which can occur with very large binaries or high load addresses.
     uintptr_t resolver_addr =
         static_cast<uintptr_t>(base) + static_cast<uintptr_t>(rela->r_addend);
-    auto resolver = reinterpret_cast<uintptr_t (*)(void)>(resolver_addr);
-    uintptr_t result = resolver();
+    auto resolver = reinterpret_cast<uintptr_t (*)(uint64_t, void *, void *)>(
+        resolver_addr);
+    uintptr_t result = resolver(static_cast<uint64_t>(hwcap), nullptr, nullptr);
 
     uintptr_t target_addr = static_cast<uintptr_t>(base) + rela->r_offset;
     *reinterpret_cast<uintptr_t *>(target_addr) = result;
