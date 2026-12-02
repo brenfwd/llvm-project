@@ -32,3 +32,13 @@ add_libc_test(
     libc.src.signal.sigaction
     libc.src.signal.raise
 )
+
+add_libc_test(
+  auxv_test
+  SUITE libc-osutil-tests
+  SRCS auxv_test.cpp
+  DEPENDS
+    libc.hdr.sys_auxv_macros
+    libc.src.__support.CPP.optional
+    libc.src.__support.OSUtil.linux.auxv
+)
