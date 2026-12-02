@@ -84,3 +84,10 @@ add_integration_test(
     libc.include.link
     libc.src.link._r_debug
 )
+
+add_integration_test(
+  startup_irelative_tls_test
+  SUITE libc-startup-tests
+  SRCS
+    irelative_tls_test.cpp
+)
