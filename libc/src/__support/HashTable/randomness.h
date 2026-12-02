@@ -45,7 +45,7 @@ LIBC_INLINE uint64_t next_random_seed() {
     while (count > 0) {
       auto len = linux_syscalls::getrandom(buffer, count, 0);
       if (!len.has_value()) {
-        if (len.error() == ENOSYS)
+        if (len.error() != EINTR)
           break;
         continue;
       }
