@@ -11,6 +11,8 @@ functions:
     standards:
       - posix
     return_type: int
+    attributes:
+      - _Returns_twice
     arguments:
       - type: ucontext_t *
   - name: setcontext
