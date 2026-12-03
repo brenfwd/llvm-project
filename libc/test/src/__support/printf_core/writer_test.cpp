@@ -1,14 +1,21 @@
-//===-- Unittests for the printf String Writer ----------------------------===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
+///
+/// \file
+/// Unittests for the printf String Writer.
+///
+//===----------------------------------------------------------------------===//
 
 #include "src/__support/printf_core/writer.h"
 
+#include "hdr/types/size_t.h"
 #include "src/__support/CPP/string_view.h"
+#include "src/__support/printf_core/core_structs.h"
 #include "src/string/memory_utils/inline_memcpy.h"
 #include "test/UnitTest/CharLiteralUtils.h"
 #include "test/UnitTest/Test.h"

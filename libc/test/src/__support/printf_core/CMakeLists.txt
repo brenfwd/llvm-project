@@ -20,10 +20,12 @@ add_libc_test(
   SRCS
     writer_test.cpp
   DEPENDS
-    libc.test.UnitTest.CharLiteralUtils
+    libc.hdr.types.size_t
+    libc.src.__support.CPP.string_view
+    libc.src.__support.printf_core.core_structs
     libc.src.__support.printf_core.writer
     libc.src.string.memory_utils.inline_memcpy
-    libc.src.__support.CPP.string_view
+    libc.test.UnitTest.CharLiteralUtils
 )
 
 add_libc_test(
