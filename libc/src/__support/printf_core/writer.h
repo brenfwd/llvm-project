@@ -154,29 +154,39 @@ template <OverflowMode mode, typename CharT = char> class Writer final {
 
   LIBC_INLINE int pad(CharT new_char, size_t length) {
     // First, fill as much of the buffer as possible with the padding char.
-    size_t written = 0;
     const size_t buff_space = wb.buff_len - wb.buff_cur;
     // ASSERT: length > buff_space
     if (buff_space > 0) {
       fill_buffer(wb.buff + wb.buff_cur, new_char, buff_space);
       wb.buff_cur += buff_space;
-      written = buff_space;
     }
 
-    // Next, overflow write the rest of length using the mini_buff.
-    constexpr size_t MINI_BUFF_SIZE = 64;
-    CharT mini_buff[MINI_BUFF_SIZE];
-    fill_buffer(mini_buff, new_char, MINI_BUFF_SIZE);
-    cpp::basic_string_view<CharT> mb_string_view(mini_buff, MINI_BUFF_SIZE);
-    while (written + MINI_BUFF_SIZE < length) {
-      int result = overflow_writer.write(wb, mb_string_view);
-      if (result != WRITE_OK)
-        return result;
-      written += MINI_BUFF_SIZE;
+    // Remaining buffer space is already filled; skip chunked overflow writes
+    // when excess characters are discarded.
+    if constexpr (mode == OverflowMode::DROP_OVERFLOW) {
+      return WRITE_OK;
+    } else {
+      // With LIBC_COPT_PRINTF_RUNTIME_DISPATCH, make_drop_overflow_writer uses
+      // OverflowMode::CALLBACK with overflow_write_drop_overflow.
+      if (overflow_writer.runtime_fn == overflow_write_drop_overflow<CharT>)
+        return WRITE_OK;
+
+      // Next, overflow write the rest of length using the mini_buff.
+      size_t written = buff_space;
+      constexpr size_t MINI_BUFF_SIZE = 64;
+      CharT mini_buff[MINI_BUFF_SIZE];
+      fill_buffer(mini_buff, new_char, MINI_BUFF_SIZE);
+      cpp::basic_string_view<CharT> mb_string_view(mini_buff, MINI_BUFF_SIZE);
+      while (written + MINI_BUFF_SIZE < length) {
+        int result = overflow_writer.write(wb, mb_string_view);
+        if (result != WRITE_OK)
+          return result;
+        written += MINI_BUFF_SIZE;
+      }
+      cpp::basic_string_view<CharT> mb_substr =
+          mb_string_view.substr(0, length - written);
+      return overflow_writer.write(wb, mb_substr);
     }
-    cpp::basic_string_view<CharT> mb_substr =
-        mb_string_view.substr(0, length - written);
-    return overflow_writer.write(wb, mb_substr);
   }
 
   LIBC_INLINE Writer(CharT *buffer, size_t buffer_len,
@@ -207,9 +217,10 @@ public:
     return overflow_writer.write(wb, new_string);
   }
 
-  // Takes a char and a length, memsets the next length characters of the buffer
-  // if there is space, else calls pad which will loop and call the overflow
-  // mechanism on a secondary buffer.
+  // Takes a char and a length, fills the next length characters of the buffer
+  // if there is space, else calls pad to fill the remaining space and send any
+  // excess through the overflow mechanism (or return early when excess output
+  // is discarded).
   LIBC_INLINE int write(CharT new_char, size_t length) {
     chars_written += length;
 

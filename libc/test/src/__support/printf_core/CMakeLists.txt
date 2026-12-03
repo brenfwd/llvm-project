@@ -21,6 +21,7 @@ add_libc_test(
     writer_test.cpp
   DEPENDS
     libc.hdr.types.size_t
+    libc.src.__support.CPP.limits
     libc.src.__support.CPP.string_view
     libc.src.__support.printf_core.core_structs
     libc.src.__support.printf_core.writer

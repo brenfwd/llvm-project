@@ -14,6 +14,7 @@
 #include "src/__support/printf_core/writer.h"
 
 #include "hdr/types/size_t.h"
+#include "src/__support/CPP/limits.h"
 #include "src/__support/CPP/string_view.h"
 #include "src/__support/printf_core/core_structs.h"
 #include "src/string/memory_utils/inline_memcpy.h"
@@ -25,6 +26,7 @@ namespace {
 using LIBC_NAMESPACE::cpp::basic_string_view;
 using LIBC_NAMESPACE::printf_core::make_drop_overflow_writer;
 using LIBC_NAMESPACE::printf_core::make_writer;
+using LIBC_NAMESPACE::printf_core::overflow_write_drop_overflow;
 using LIBC_NAMESPACE::printf_core::overflow_write_flush_to_sink;
 using LIBC_NAMESPACE::printf_core::OverflowMode;
 using LIBC_NAMESPACE::printf_core::WRITE_OK;
@@ -348,6 +350,62 @@ TYPED_TEST(LlvmLibcPrintfWriterTest, NullStringWithZeroMaxLengthWithCallback) {
 
   ASSERT_EQ(writer.get_chars_written(), size_t{12});
   ASSERT_STREQ(ENCODED(CharT, "aaaDEF111456"), str);
+}
+
+TYPED_TEST(LlvmLibcPrintfWriterTest, LargePadDropOverflow) {
+  using CharT = TypeParam;
+  constexpr size_t BUFFER_SIZE = 6;
+  constexpr size_t LARGE_WIDTH =
+      static_cast<size_t>(LIBC_NAMESPACE::cpp::numeric_limits<int>::max());
+  constexpr size_t EXTRA_WIDTH = 100;
+  CharT str[BUFFER_SIZE];
+  str[BUFFER_SIZE - 1] = ENCODED(CharT, 'S');
+
+  Writer writer = make_drop_overflow_writer(str, BUFFER_SIZE - 1);
+  WriteBuffer<CharT> &wb = writer.get_write_buffer();
+  ASSERT_EQ(writer.write(ENCODED(CharT, "ab")), WRITE_OK);
+  EXPECT_EQ(writer.write(ENCODED(CharT, 'x'), LARGE_WIDTH), WRITE_OK);
+  EXPECT_EQ(writer.write(ENCODED(CharT, 'y'), EXTRA_WIDTH), WRITE_OK);
+
+  EXPECT_EQ(str[BUFFER_SIZE - 1], ENCODED(CharT, 'S'));
+  ASSERT_EQ(wb.buff_cur, BUFFER_SIZE - 1);
+  wb.buff[wb.buff_cur] = ENCODED(CharT, '\0');
+  EXPECT_STREQ(ENCODED(CharT, "abxxx"), str);
+  EXPECT_EQ(writer.get_chars_written(), size_t{2} + LARGE_WIDTH + EXTRA_WIDTH);
+
+  Writer empty_writer = make_drop_overflow_writer<CharT>(nullptr, 0);
+  EXPECT_EQ(empty_writer.write(ENCODED(CharT, 'z'), LARGE_WIDTH), WRITE_OK);
+  EXPECT_EQ(empty_writer.get_write_buffer().buff_cur, size_t{0});
+  EXPECT_EQ(empty_writer.get_chars_written(), LARGE_WIDTH);
+}
+
+TYPED_TEST(LlvmLibcPrintfWriterTest, LargePadDropOverflowCallback) {
+  using CharT = TypeParam;
+  constexpr size_t BUFFER_SIZE = 6;
+  constexpr size_t LARGE_WIDTH =
+      static_cast<size_t>(LIBC_NAMESPACE::cpp::numeric_limits<int>::max());
+  constexpr size_t EXTRA_WIDTH = 100;
+  CharT str[BUFFER_SIZE];
+  str[BUFFER_SIZE - 1] = ENCODED(CharT, 'S');
+
+  Writer writer =
+      make_writer(str, BUFFER_SIZE - 1, &overflow_write_drop_overflow<CharT>);
+  WriteBuffer<CharT> &wb = writer.get_write_buffer();
+  ASSERT_EQ(writer.write(ENCODED(CharT, "ab")), WRITE_OK);
+  EXPECT_EQ(writer.write(ENCODED(CharT, 'x'), LARGE_WIDTH), WRITE_OK);
+  EXPECT_EQ(writer.write(ENCODED(CharT, 'y'), EXTRA_WIDTH), WRITE_OK);
+
+  EXPECT_EQ(str[BUFFER_SIZE - 1], ENCODED(CharT, 'S'));
+  ASSERT_EQ(wb.buff_cur, BUFFER_SIZE - 1);
+  wb.buff[wb.buff_cur] = ENCODED(CharT, '\0');
+  EXPECT_STREQ(ENCODED(CharT, "abxxx"), str);
+  EXPECT_EQ(writer.get_chars_written(), size_t{2} + LARGE_WIDTH + EXTRA_WIDTH);
+
+  Writer empty_writer = make_writer(static_cast<CharT *>(nullptr), 0,
+                                    &overflow_write_drop_overflow<CharT>);
+  EXPECT_EQ(empty_writer.write(ENCODED(CharT, 'z'), LARGE_WIDTH), WRITE_OK);
+  EXPECT_EQ(empty_writer.get_write_buffer().buff_cur, size_t{0});
+  EXPECT_EQ(empty_writer.get_chars_written(), LARGE_WIDTH);
 }
 
 } // namespace
