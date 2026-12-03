@@ -207,6 +207,8 @@ add_libc_test(
   SRCS
     signal_test.cpp
   DEPENDS
+    libc.hdr.errno_macros
+    libc.hdr.signal_macros
     libc.src.signal.raise
     libc.src.signal.signal
     libc.test.UnitTest.ErrnoCheckingTest

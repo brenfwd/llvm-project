@@ -248,6 +248,7 @@ add_entrypoint_object(
   DEPENDS
     .sigaction
     libc.hdr.signal_macros
+    libc.hdr.types.struct_sigaction
 )
 
 add_entrypoint_object(
