@@ -394,7 +394,11 @@ add_header_library(
     libc.hdr.func.free
     libc.hdr.func.malloc
     libc.hdr.func.realloc
-    libc.src.__support.common
+    libc.hdr.types.size_t
+    libc.src.__support.CPP.limits
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+    libc.src.__support.macros.optimization
 )
 
 add_header_library(
