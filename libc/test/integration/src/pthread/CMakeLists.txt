@@ -295,7 +295,9 @@ add_integration_test(
   DEPENDS
     libc.hdr.pthread_macros
     libc.hdr.sched_macros
+    libc.hdr.stdint_proxy
     libc.hdr.sys_mman_macros
+    libc.hdr.types.struct___pthread_cleanup_frame
     libc.hdr.types.struct_sched_param
     libc.include.pthread
     libc.src.pthread.pthread_create
@@ -319,10 +321,12 @@ add_integration_test(
     libc.src.sys.mman.mmap
     libc.src.sys.mman.munmap
     libc.src.sys.random.getrandom
+    libc.src.__support.alloc_checker
     libc.src.__support.threads.thread
     libc.src.__support.CPP.atomic
     libc.src.__support.CPP.array
     libc.src.__support.CPP.new
+    libc.src.__support.CPP.scope
 )
 
 add_integration_test(

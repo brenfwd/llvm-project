@@ -13,7 +13,9 @@
 
 #include "hdr/pthread_macros.h"
 #include "hdr/sched_macros.h"
+#include "hdr/stdint_proxy.h"
 #include "hdr/sys_mman_macros.h"
+#include "hdr/types/struct___pthread_cleanup_frame.h"
 #include "hdr/types/struct_sched_param.h"
 #include "src/pthread/pthread_attr_destroy.h"
 #include "src/pthread/pthread_attr_getdetachstate.h"
@@ -41,6 +43,7 @@
 #include "src/__support/CPP/array.h"
 #include "src/__support/CPP/atomic.h"
 #include "src/__support/CPP/new.h"
+#include "src/__support/CPP/scope.h"
 #include "src/__support/alloc-checker.h"
 #include "src/__support/threads/thread.h"
 
@@ -571,10 +574,75 @@ static void test_sched_realtime_permission() {
   ASSERT_ERRNO_SUCCESS();
 }
 
+static void record_cleanup_call(void *arg) {
+  auto *count = static_cast<LIBC_NAMESPACE::cpp::Atomic<uint32_t> *>(arg);
+  count->fetch_add(1, LIBC_NAMESPACE::cpp::MemoryOrder::RELAXED);
+}
+
+static void *return_arg_thread(void *arg) { return arg; }
+
+static void test_dirty_caller_stack() {
+  constexpr size_t STACK_SIZE = PTHREAD_STACK_MIN;
+  void *stack =
+      LIBC_NAMESPACE::mmap(nullptr, STACK_SIZE, PROT_READ | PROT_WRITE,
+                           MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+  ASSERT_NE(stack, MAP_FAILED);
+  ASSERT_NE(stack, static_cast<void *>(nullptr));
+  ASSERT_ERRNO_SUCCESS();
+  LIBC_NAMESPACE::cpp::scope_exit unmap_stack([&] {
+    ASSERT_EQ(LIBC_NAMESPACE::munmap(stack, STACK_SIZE), 0);
+    ASSERT_ERRNO_SUCCESS();
+  });
+
+  pthread_attr_t attr;
+  ASSERT_EQ(LIBC_NAMESPACE::pthread_attr_init(&attr), 0);
+  ASSERT_ERRNO_SUCCESS();
+  LIBC_NAMESPACE::cpp::scope_exit destroy_attr([&] {
+    ASSERT_EQ(LIBC_NAMESPACE::pthread_attr_destroy(&attr), 0);
+    ASSERT_ERRNO_SUCCESS();
+  });
+  ASSERT_EQ(LIBC_NAMESPACE::pthread_attr_setstack(&attr, stack, STACK_SIZE), 0);
+  ASSERT_ERRNO_SUCCESS();
+
+  LIBC_NAMESPACE::cpp::Atomic<uint32_t> cleanup_calls{0};
+  __pthread_cleanup_frame preset_frame{&record_cleanup_call, &cleanup_calls,
+                                       nullptr};
+  auto *words = static_cast<uintptr_t *>(stack);
+  for (size_t i = 0; i < STACK_SIZE / sizeof(uintptr_t); ++i)
+    words[i] = reinterpret_cast<uintptr_t>(&preset_frame);
+
+  void *expected = reinterpret_cast<void *>(0x1234);
+  pthread_t th1;
+  ASSERT_EQ(
+      LIBC_NAMESPACE::pthread_create(&th1, &attr, return_arg_thread, expected),
+      0);
+  ASSERT_ERRNO_SUCCESS();
+  void *retval1 = nullptr;
+  ASSERT_EQ(LIBC_NAMESPACE::pthread_join(th1, &retval1), 0);
+  ASSERT_ERRNO_SUCCESS();
+  ASSERT_EQ(retval1, expected);
+  ASSERT_EQ(cleanup_calls.load(LIBC_NAMESPACE::cpp::MemoryOrder::ACQUIRE), 0U);
+
+  auto *bytes = static_cast<unsigned char *>(stack);
+  for (size_t i = 0; i < STACK_SIZE; ++i)
+    bytes[i] = 0xA5;
+
+  pthread_t th2;
+  ASSERT_EQ(
+      LIBC_NAMESPACE::pthread_create(&th2, &attr, return_arg_thread, expected),
+      0);
+  ASSERT_ERRNO_SUCCESS();
+  void *retval2 = nullptr;
+  ASSERT_EQ(LIBC_NAMESPACE::pthread_join(th2, &retval2), 0);
+  ASSERT_ERRNO_SUCCESS();
+  ASSERT_EQ(retval2, expected);
+}
+
 TEST_MAIN() {
   errno = 0;
   run_success_tests();
   run_failure_tests();
+  test_dirty_caller_stack();
   test_sched_inherit();
   test_sched_explicit_success();
   test_sched_explicit_detached();
