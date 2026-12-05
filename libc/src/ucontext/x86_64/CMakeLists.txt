@@ -19,9 +19,9 @@ add_entrypoint_object(
   HDRS
     ../setcontext.h
   DEPENDS
+    libc.hdr.signal_macros
+    libc.hdr.types.sigset_t
+    libc.hdr.types.size_t
     libc.include.llvm-libc-types.ucontext_t
     libc.include.sys_syscall
-    libc.src.__support.common
-    libc.src.__support.macros.config
-    libc.hdr.types.size_t
 )
