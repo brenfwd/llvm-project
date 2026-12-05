@@ -17,6 +17,7 @@
 #include "src/__support/common.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/macros/null_check.h"
+#include "src/__support/wctype_utils.h"
 
 namespace LIBC_NAMESPACE_DECL {
 
@@ -28,7 +29,7 @@ LLVM_LIBC_FUNCTION(int, wcscoll, (const wchar_t *s1, const wchar_t *s2)) {
   for (; *s1 && (*s1 == *s2); ++s1, ++s2)
     ;
 
-  return *s1 - *s2;
+  return internal::threeway_cmp_single(*s1, *s2);
 }
 
 } // namespace LIBC_NAMESPACE_DECL

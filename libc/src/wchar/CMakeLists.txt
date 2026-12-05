@@ -314,7 +314,9 @@ add_entrypoint_object(
   HDRS
     wcscmp.h
   DEPENDS
-    libc.hdr.wchar_macros
+    libc.hdr.types.wchar_t
+    libc.src.__support.macros.null_check
+    libc.src.__support.wctype_utils
 )
 
 add_entrypoint_object(
@@ -324,7 +326,9 @@ add_entrypoint_object(
   HDRS
     wcscoll.h
   DEPENDS
-    libc.hdr.wchar_macros
+    libc.hdr.types.wchar_t
+    libc.src.__support.macros.null_check
+    libc.src.__support.wctype_utils
 )
 
 add_entrypoint_object(
@@ -368,8 +372,10 @@ add_entrypoint_object(
   HDRS
     wcsncmp.h
   DEPENDS
-    libc.hdr.wchar_macros
     libc.hdr.types.size_t
+    libc.hdr.types.wchar_t
+    libc.src.__support.macros.null_check
+    libc.src.__support.wctype_utils
 )
 
 add_entrypoint_object(
@@ -435,8 +441,9 @@ add_entrypoint_object(
     wmemcmp.h
   DEPENDS
     libc.hdr.types.size_t
-    libc.hdr.wchar_macros
+    libc.hdr.types.wchar_t
     libc.src.__support.macros.null_check
+    libc.src.__support.wctype_utils
 )
 
 add_entrypoint_object(
