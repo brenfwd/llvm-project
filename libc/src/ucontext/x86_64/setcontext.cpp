@@ -1,18 +1,23 @@
-//===-- Implementation of setcontext for x86_64 ---------------------------===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
+///
+/// \file
+/// Implementation of setcontext for Linux x86_64.
+///
+//===----------------------------------------------------------------------===//
 
 #include "src/ucontext/setcontext.h"
-#include "include/llvm-libc-types/ucontext_t.h"
-#include "src/__support/common.h"
-#include "src/__support/macros/config.h"
 
 #include "hdr/types/size_t.h"
 #include "include/llvm-libc-macros/signal-macros.h"
+#include "include/llvm-libc-types/ucontext_t.h"
+#include "src/__support/common.h"
+#include "src/__support/macros/config.h"
 #include <sys/syscall.h>
 
 namespace LIBC_NAMESPACE_DECL {
