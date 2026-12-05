@@ -14,6 +14,7 @@
 #ifndef LLVM_LIBC_SRC_STDIO_SCANF_CORE_FLOAT_CONVERTER_H
 #define LLVM_LIBC_SRC_STDIO_SCANF_CORE_FLOAT_CONVERTER_H
 
+#include "hdr/types/size_t.h"
 #include "src/__support/CPP/limits.h"
 #include "src/__support/char_vector.h"
 #include "src/__support/ctype_utils.h"
@@ -21,8 +22,6 @@
 #include "src/stdio/scanf_core/converter_utils.h"
 #include "src/stdio/scanf_core/core_structs.h"
 #include "src/stdio/scanf_core/reader.h"
-
-#include <stddef.h>
 
 namespace LIBC_NAMESPACE_DECL {
 namespace scanf_core {
@@ -128,18 +127,14 @@ int convert_float(Reader<T> *reader, const FormatSection &to_conv) {
     // If that next character is an 'x' then this is a hexadecimal number.
     if (internal::tolower(cur_char) == 'x') {
       base = 16;
+      is_number = false;
 
-      if (!out_str.append(cur_char)) {
+      if (!out_str.append(cur_char))
         return ALLOCATION_FAILURE;
-      }
-      // If we've hit the end here, we have "0x" which is a valid prefix to a
-      // floating point number, and will be evaluated to 0.
-      if (out_str.length() == max_width) {
-        write_float_with_length(out_str.c_str(), to_conv);
-        return READ_OK;
-      } else {
-        cur_char = reader->getc();
-      }
+      // A hex prefix without significand digits is a matching failure.
+      if (out_str.length() == max_width)
+        return MATCHING_FAILURE;
+      cur_char = reader->getc();
     }
   }
 
@@ -172,7 +167,7 @@ int convert_float(Reader<T> *reader, const FormatSection &to_conv) {
 
   // Handle the exponent, which has an exponent mark, an optional sign, and
   // decimal digits.
-  if (internal::tolower(cur_char) == exponent_mark) {
+  if (is_number && internal::tolower(cur_char) == exponent_mark) {
     if (!out_str.append(cur_char)) {
       return ALLOCATION_FAILURE;
     }

@@ -97,6 +97,7 @@ add_header_library(
   DEPENDS
     .reader
     .core_structs
+    libc.hdr.types.size_t
     libc.include.inttypes
     libc.src.__support.common
     libc.src.__support.ctype_utils
