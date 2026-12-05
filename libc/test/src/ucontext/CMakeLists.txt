@@ -12,11 +12,15 @@ if(TARGET libc.src.ucontext.getcontext)
     SRCS
       ucontext_test.cpp
     DEPENDS
-      libc.src.ucontext.getcontext
-      libc.src.ucontext.setcontext
-      libc.src.signal.sigemptyset
+      libc.hdr.signal_macros
+      libc.hdr.types.sigset_t
+      libc.include.llvm-libc-types.ucontext_t
+      libc.src.__support.macros.config
       libc.src.signal.sigaddset
+      libc.src.signal.sigemptyset
       libc.src.signal.sigismember
       libc.src.signal.sigprocmask
+      libc.src.ucontext.getcontext
+      libc.src.ucontext.setcontext
   )
 endif()
