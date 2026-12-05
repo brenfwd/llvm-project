@@ -79,10 +79,10 @@
       if ((SLIST_FIRST(head1) = SLIST_FIRST(head2)) != NULL)                   \
         SLIST_INIT(head2);                                                     \
     } else if (!SLIST_EMPTY(head2)) {                                          \
-      QUEUE_TYPEOF(type) *cur = SLIST_FIRST(head1);                            \
-      while (SLIST_NEXT(cur, field) != NULL)                                   \
-        cur = SLIST_NEXT(cur, field);                                          \
-      SLIST_NEXT(cur, field) = SLIST_FIRST(head2);                             \
+      QUEUE_TYPEOF(type) *__llvm_libc_cur = SLIST_FIRST(head1);                \
+      while (SLIST_NEXT(__llvm_libc_cur, field) != NULL)                       \
+        __llvm_libc_cur = SLIST_NEXT(__llvm_libc_cur, field);                  \
+      SLIST_NEXT(__llvm_libc_cur, field) = SLIST_FIRST(head2);                 \
       SLIST_INIT(head2);                                                       \
     }                                                                          \
   } while (0)
@@ -109,10 +109,10 @@
     if (SLIST_FIRST(head) == (elem)) {                                         \
       SLIST_REMOVE_HEAD(head, field);                                          \
     } else {                                                                   \
-      QUEUE_TYPEOF(type) *cur = SLIST_FIRST(head);                             \
-      while (SLIST_NEXT(cur, field) != (elem))                                 \
-        cur = SLIST_NEXT(cur, field);                                          \
-      SLIST_REMOVE_AFTER(cur, field);                                          \
+      QUEUE_TYPEOF(type) *__llvm_libc_cur = SLIST_FIRST(head);                 \
+      while (SLIST_NEXT(__llvm_libc_cur, field) != (elem))                     \
+        __llvm_libc_cur = SLIST_NEXT(__llvm_libc_cur, field);                  \
+      SLIST_REMOVE_AFTER(__llvm_libc_cur, field);                              \
     }                                                                          \
   } while (0)
 
@@ -128,9 +128,9 @@
 
 #define SLIST_SWAP(head1, head2, type)                                         \
   do {                                                                         \
-    QUEUE_TYPEOF(type) *first = SLIST_FIRST(head1);                            \
+    QUEUE_TYPEOF(type) *__llvm_libc_first = SLIST_FIRST(head1);                \
     SLIST_FIRST(head1) = SLIST_FIRST(head2);                                   \
-    SLIST_FIRST(head2) = first;                                                \
+    SLIST_FIRST(head2) = __llvm_libc_first;                                    \
   } while (0)
 
 // Singly-linked tail queue definitions.
@@ -230,10 +230,10 @@
     if (STAILQ_FIRST(head) == (elem)) {                                        \
       STAILQ_REMOVE_HEAD(head, field);                                         \
     } else {                                                                   \
-      QUEUE_TYPEOF(type) *cur = STAILQ_FIRST(head);                            \
-      while (STAILQ_NEXT(cur, field) != (elem))                                \
-        cur = STAILQ_NEXT(cur, field);                                         \
-      STAILQ_REMOVE_AFTER(head, cur, field);                                   \
+      QUEUE_TYPEOF(type) *__llvm_libc_cur = STAILQ_FIRST(head);                \
+      while (STAILQ_NEXT(__llvm_libc_cur, field) != (elem))                    \
+        __llvm_libc_cur = STAILQ_NEXT(__llvm_libc_cur, field);                 \
+      STAILQ_REMOVE_AFTER(head, __llvm_libc_cur, field);                       \
     }                                                                          \
   } while (0)
 
@@ -252,12 +252,12 @@
 
 #define STAILQ_SWAP(head1, head2, type)                                        \
   do {                                                                         \
-    QUEUE_TYPEOF(type) *first = STAILQ_FIRST(head1);                           \
-    QUEUE_TYPEOF(type) **last = (head1)->stqh_last;                            \
+    QUEUE_TYPEOF(type) *__llvm_libc_first = STAILQ_FIRST(head1);               \
+    QUEUE_TYPEOF(type) **__llvm_libc_last = (head1)->stqh_last;                \
     STAILQ_FIRST(head1) = STAILQ_FIRST(head2);                                 \
     (head1)->stqh_last = (head2)->stqh_last;                                   \
-    STAILQ_FIRST(head2) = first;                                               \
-    (head2)->stqh_last = last;                                                 \
+    STAILQ_FIRST(head2) = __llvm_libc_first;                                   \
+    (head2)->stqh_last = __llvm_libc_last;                                     \
     if (STAILQ_EMPTY(head1))                                                   \
       (head1)->stqh_last = &STAILQ_FIRST(head1);                               \
     if (STAILQ_EMPTY(head2))                                                   \
