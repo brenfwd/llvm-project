@@ -15,8 +15,11 @@
 #include "hdr/fcntl_macros.h"
 #include "hdr/semaphore_macros.h"
 #include "hdr/types/sem_t.h"
+#include "src/__support/CPP/scope.h"
 #include "src/semaphore/sem_close.h"
+#include "src/semaphore/sem_destroy.h"
 #include "src/semaphore/sem_getvalue.h"
+#include "src/semaphore/sem_init.h"
 #include "src/semaphore/sem_open.h"
 #include "src/semaphore/sem_post.h"
 #include "src/semaphore/sem_unlink.h"
@@ -25,6 +28,7 @@
 #include "test/UnitTest/ErrnoSetterMatcher.h"
 #include "test/UnitTest/Test.h"
 
+using LIBC_NAMESPACE::testing::ErrnoSetterMatcher::Fails;
 using LIBC_NAMESPACE::testing::ErrnoSetterMatcher::Succeeds;
 using LlvmLibcSemOpenTest = LIBC_NAMESPACE::testing::ErrnoCheckingTest;
 
@@ -128,4 +132,44 @@ TEST_F(LlvmLibcSemOpenTest, OpenNonExistent) {
   // Without O_CREAT the name must already exist.
   EXPECT_EQ(LIBC_NAMESPACE::sem_open(name, 0), SEM_FAILED);
   ASSERT_ERRNO_EQ(ENOENT);
+}
+
+TEST_F(LlvmLibcSemOpenTest, CloseRejectsUnnamedAndDoubleClose) {
+  sem_t unnamed{};
+  ASSERT_THAT(LIBC_NAMESPACE::sem_init(&unnamed, 0, 1), Succeeds());
+  bool unnamed_active = true;
+  LIBC_NAMESPACE::cpp::scope_exit cleanup_unnamed([&] {
+    if (unnamed_active)
+      (void)LIBC_NAMESPACE::sem_destroy(&unnamed);
+  });
+  EXPECT_THAT(LIBC_NAMESPACE::sem_close(&unnamed), Fails(EINVAL));
+  unnamed_active = false;
+  ASSERT_THAT(LIBC_NAMESPACE::sem_destroy(&unnamed), Succeeds());
+
+  const char name[] = "/llvmlibc_sem_double_close";
+  if (LIBC_NAMESPACE::sem_unlink(name) == -1) {
+    ASSERT_ERRNO_EQ(ENOENT);
+  } else {
+    ASSERT_ERRNO_SUCCESS();
+  }
+
+  sem_t *sem = LIBC_NAMESPACE::sem_open(name, O_CREAT | O_EXCL, 0644, 1);
+  ASSERT_NE(sem, SEM_FAILED);
+  ASSERT_ERRNO_SUCCESS();
+  bool need_unlink = true;
+  LIBC_NAMESPACE::cpp::scope_exit cleanup_unlink([&] {
+    if (need_unlink)
+      (void)LIBC_NAMESPACE::sem_unlink(name);
+  });
+  sem_t *open_sem = sem;
+  LIBC_NAMESPACE::cpp::scope_exit cleanup_close([&] {
+    if (open_sem != nullptr)
+      (void)LIBC_NAMESPACE::sem_close(open_sem);
+  });
+
+  open_sem = nullptr;
+  ASSERT_THAT(LIBC_NAMESPACE::sem_close(sem), Succeeds());
+  EXPECT_THAT(LIBC_NAMESPACE::sem_close(sem), Fails(EINVAL));
+  need_unlink = false;
+  ASSERT_THAT(LIBC_NAMESPACE::sem_unlink(name), Succeeds());
 }

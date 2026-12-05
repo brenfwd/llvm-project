@@ -86,8 +86,11 @@ add_libc_test(
     libc.hdr.fcntl_macros
     libc.hdr.semaphore_macros
     libc.hdr.types.sem_t
+    libc.src.__support.CPP.scope
     libc.src.semaphore.sem_close
+    libc.src.semaphore.sem_destroy
     libc.src.semaphore.sem_getvalue
+    libc.src.semaphore.sem_init
     libc.src.semaphore.sem_open
     libc.src.semaphore.sem_post
     libc.src.semaphore.sem_unlink
