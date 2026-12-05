@@ -64,6 +64,20 @@ if(LIBC_TARGET_OS_IS_LINUX)
       libc.include.llvm-libc-types.suseconds_t
       libc.include.llvm-libc-types.time_t
   )
+  add_libc_test(
+    fcntl_macros_c_test
+    C_TEST
+    SUITE
+      libc-include-tests
+    SRCS
+      fcntl_macros_test.c
+    COMPILE_OPTIONS
+      -Wall
+      -Werror
+    DEPENDS
+      libc.include.llvm-libc-macros.fcntl_macros
+      libc.include.llvm_libc_common_h
+  )
 endif()
 
 add_libc_test(

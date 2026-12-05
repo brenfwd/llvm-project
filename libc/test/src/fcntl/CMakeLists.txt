@@ -25,14 +25,18 @@ add_libc_test(
   SRCS
     fcntl_test.cpp
   DEPENDS
-    libc.include.fcntl
+    libc.hdr.errno_macros
+    libc.src.__support.CPP.scope
     libc.src.fcntl.fcntl
     libc.src.fcntl.open
     libc.src.unistd.close
     libc.src.unistd.getpid
+    libc.src.unistd.unlink
     libc.hdr.types.struct_flock
+    libc.hdr.types.struct_flock64
     libc.hdr.fcntl_macros
     libc.hdr.stdio_macros
+    libc.hdr.sys_stat_macros
     libc.test.UnitTest.ErrnoCheckingTest
     libc.test.UnitTest.ErrnoSetterMatcher
 )
@@ -116,4 +120,16 @@ add_libc_test(
 
 if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/${LIBC_TARGET_OS})
   add_subdirectory(${LIBC_TARGET_OS})
+endif()
+
+if(LIBC_TARGET_OS_IS_LINUX)
+  add_libc_test(
+    fcntl_macros_test
+    SUITE
+      libc-fcntl-tests
+    SRCS
+      fcntl_macros_test.cpp
+    DEPENDS
+      libc.include.llvm-libc-macros.fcntl_macros
+  )
 endif()
