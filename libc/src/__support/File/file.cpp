@@ -11,22 +11,24 @@
 ///
 //===----------------------------------------------------------------------===//
 
-#include "file.h"
+#include "src/__support/File/file.h"
 
-#include "file_io_result.h"
-#include "file_mode.h"
 #include "hdr/errno_macros.h"
+#include "hdr/func/free.h"
 #include "hdr/func/realloc.h"
 #include "hdr/stdint_proxy.h"
 #include "hdr/stdio_macros.h"
 #include "hdr/types/char32_t.h"
 #include "hdr/types/char8_t.h"
 #include "hdr/types/off_t.h"
+#include "hdr/types/size_t.h"
 #include "hdr/types/wchar_t.h"
 #include "hdr/types/wint_t.h"
 #include "hdr/wchar_macros.h"
 #include "src/__support/CPP/new.h"
 #include "src/__support/CPP/span.h"
+#include "src/__support/File/file_io_result.h"
+#include "src/__support/File/file_mode.h"
 #include "src/__support/alloc-checker.h"
 #include "src/__support/error_or.h"
 #include "src/__support/libc_assert.h"
@@ -36,8 +38,7 @@
 #include "src/__support/wchar/mbstate.h"
 #include "src/__support/wchar/wcrtomb.h"
 #include "src/string/memory_utils/inline_memcpy.h"
-
-#include <stddef.h>
+#include "src/string/memory_utils/inline_memmove.h"
 
 namespace LIBC_NAMESPACE_DECL {
 File *File::list_all = nullptr;
@@ -73,6 +74,10 @@ File *File::get_first_file() { return File::list_all; }
 void File::lock_list() { File::list_lock.lock(); }
 void File::unlock_list() { File::list_lock.unlock(); }
 
+static constexpr int write_error_or_eio(FileIOResult res) {
+  return res.has_error() ? res.error : EIO;
+}
+
 FileIOResult File::write_unlocked(const void *data, size_t len) {
   switch (orientation) {
   case Orientation::WIDE:
@@ -99,35 +104,29 @@ FileIOResult File::write_unlocked_impl(const void *data, size_t len) {
     prev_op = FileOp::WRITE;
   }
 
+  const auto *bytes = static_cast<const uint8_t *>(data);
   if (bufmode == _IONBF) { // unbuffered.
-    size_t ret_val =
-        write_unlocked_nbf(static_cast<const uint8_t *>(data), len);
+    FileIOResult ret_val = write_unlocked_nbf(bytes, len);
     flush_unlocked();
     return ret_val;
   }
   if (bufmode == _IOFBF) // fully buffered
-    return write_unlocked_fbf(static_cast<const uint8_t *>(data), len);
-  return write_unlocked_lbf(static_cast<const uint8_t *>(data),
-                            len); // line buffered
+    return write_unlocked_fbf(bytes, len);
+  return write_unlocked_lbf(bytes, len); // line buffered
 }
 
 FileIOResult File::write_unlocked_nbf(const uint8_t *data, size_t len) {
-  if (pos > 0) { // If the buffer is not empty
-    // Flush the buffer
-    const size_t write_size = pos;
-    FileIOResult write_result = platform_write(this, buf, write_size);
-    pos = 0; // Buffer is now empty so reset pos to the beginning.
-    // If less bytes were written than expected, then an error occurred.
-    if (write_result < write_size) {
-      err = true;
-      // No bytes from data were written, so return 0.
-      return {0, write_result.error};
-    }
+  if (pos > 0) {
+    const int flush_err = flush_write_buf_unlocked();
+    if (flush_err != 0)
+      return {0, flush_err};
   }
 
   FileIOResult write_result = platform_write(this, data, len);
-  if (write_result < len)
+  if (write_result.has_error() || write_result.value < len) {
     err = true;
+    return {write_result.value, write_error_or_eio(write_result)};
+  }
   return write_result;
 }
 
@@ -173,14 +172,21 @@ FileIOResult File::write_unlocked_fbf(const uint8_t *data, size_t len) {
   FileIOResult buf_result = platform_write(this, buf, write_size);
   size_t bytes_written = buf_result.value;
 
-  pos = 0; // Buffer is now empty so reset pos to the beginning.
-  // If less bytes were written than expected, then an error occurred. Return
-  // the number of bytes that have been written from |data|.
+  // If fewer bytes were written than expected, keep any unwritten bytes that
+  // were buffered prior to this call and report the bytes written from |data|.
   if (buf_result.has_error() || bytes_written < write_size) {
+    if (bytes_written < init_pos) {
+      pos = init_pos - bytes_written;
+      if (bytes_written > 0)
+        inline_memmove(buf, buf + bytes_written, pos);
+    } else {
+      pos = 0;
+    }
     err = true;
     return {bytes_written <= init_pos ? 0 : bytes_written - init_pos,
-            buf_result.error};
+            write_error_or_eio(buf_result)};
   }
+  pos = 0;
 
   // The second piece is handled basically the same as the first, although we
   // know that if the second piece has data in it then the buffer has been
@@ -189,7 +195,6 @@ FileIOResult File::write_unlocked_fbf(const uint8_t *data, size_t len) {
     inline_memcpy(bufref.data(), remainder.data(), remainder.size());
     pos = remainder.size();
   } else {
-
     FileIOResult result =
         platform_write(this, remainder.data(), remainder.size());
     bytes_written = result.value;
@@ -198,7 +203,7 @@ FileIOResult File::write_unlocked_fbf(const uint8_t *data, size_t len) {
     // the number of bytes that have been written from |data|.
     if (result.has_error() || bytes_written < remainder.size()) {
       err = true;
-      return {primary.size() + bytes_written, result.error};
+      return {primary.size() + bytes_written, write_error_or_eio(result)};
     }
   }
 
@@ -233,20 +238,23 @@ FileIOResult File::write_unlocked_lbf(const uint8_t *data, size_t len) {
   cpp::span<const uint8_t> remainder(
       static_cast<const uint8_t *>(data) + split_point, len - split_point);
 
-  size_t written = 0;
-
-  written = write_unlocked_nbf(primary.data(), primary.size());
-  if (written < primary.size()) {
+  FileIOResult primary_result =
+      write_unlocked_nbf(primary.data(), primary.size());
+  if (primary_result.has_error() || primary_result.value < primary.size()) {
     err = true;
-    return written;
+    return {primary_result.value, write_error_or_eio(primary_result)};
   }
 
-  flush_unlocked();
+  const int flush_err = flush_unlocked();
+  if (flush_err != 0)
+    return {primary_result.value, flush_err};
 
-  written += write_unlocked_fbf(remainder.data(), remainder.size());
-  if (written < len) {
+  FileIOResult remainder_result =
+      write_unlocked_fbf(remainder.data(), remainder.size());
+  size_t written = primary_result.value + remainder_result.value;
+  if (remainder_result.has_error() || written < len) {
     err = true;
-    return written;
+    return {written, write_error_or_eio(remainder_result)};
   }
 
   return len;
@@ -416,12 +424,9 @@ int File::ungetc_unlocked(int c) {
 
 ErrorOr<int> File::seek_unlocked(off_t offset, int whence) {
   if (prev_op == FileOp::WRITE && pos > 0) {
-    FileIOResult buf_result = platform_write(this, buf, pos);
-    if (buf_result.has_error() || buf_result.value < pos) {
-      err = true;
-      return Error(buf_result.error);
-    }
-    pos = 0;
+    const int flush_err = flush_write_buf_unlocked();
+    if (flush_err != 0)
+      return Error(flush_err);
   } else if (prev_op == FileOp::READ && whence == SEEK_CUR) {
     // More data could have been read out from the platform file than was
     // required. So, we have to adjust the offset we pass to platform seek
@@ -481,15 +486,28 @@ ErrorOr<int> File::set_pos_unlocked(const Position &fpos) {
   return 0;
 }
 
-int File::flush_unlocked() {
-  if (prev_op == FileOp::WRITE && pos > 0) {
-    FileIOResult buf_result = platform_write(this, buf, pos);
-    if (buf_result.has_error() || buf_result.value < pos) {
-      err = true;
-      return buf_result.error;
-    }
+int File::flush_write_buf_unlocked() {
+  if (prev_op != FileOp::WRITE || pos == 0)
+    return 0;
+  FileIOResult buf_result = platform_write(this, buf, pos);
+  if (!buf_result.has_error() && buf_result.value == pos) {
     pos = 0;
-  } else if (prev_op == FileOp::READ) {
+    return 0;
+  }
+  if (buf_result.value > 0 && buf_result.value < pos) {
+    pos -= buf_result.value;
+    inline_memmove(buf, buf + buf_result.value, pos);
+  } else if (buf_result.value >= pos) {
+    pos = 0;
+  }
+  err = true;
+  return write_error_or_eio(buf_result);
+}
+
+int File::flush_unlocked() {
+  if (prev_op == FileOp::WRITE && pos > 0)
+    return flush_write_buf_unlocked();
+  if (prev_op == FileOp::READ) {
     if (read_limit > pos) {
       if (!platform_seek(this, -static_cast<off_t>(read_limit - pos), SEEK_CUR)
                .has_value()) {
@@ -502,33 +520,32 @@ int File::flush_unlocked() {
   return 0;
 }
 
-// Does the following:
-// 1. If in write mode, Write out any data present in the buffer.
-// 2. Call platform_close.
-// platform_close is expected to cleanup the complete file object.
+// Flushes pending buffered output, releases any owned buffer, and delegates
+// final cleanup to platform_close while preserving any flush error.
 int File::close() {
+  int flush_error = 0;
   {
     FileLock lock(this);
-    if (prev_op == FileOp::WRITE && pos > 0) {
-      auto buf_result = platform_write(this, buf, pos);
-      if (buf_result.has_error() || buf_result.value < pos) {
-        err = true;
-        return buf_result.error;
-      }
-    }
+    flush_error = flush_write_buf_unlocked();
   }
 
-  // If we own the buffer, delete it before calling the platform close
-  // implementation. The platform close should not need to access the buffer
-  // and we need to clean it up before the entire structure is removed.
-  if (own_buf)
-    delete buf;
+  // If we own the buffer, free it before calling the platform close
+  // implementation.
+  if (own_buf) {
+    free(buf);
+    buf = nullptr;
+    bufsize = 0;
+    own_buf = false;
+  }
 
   // Platform close is expected to cleanup the file data structure which
   // includes the file mutex. Hence, we call platform_close after releasing
   // the file lock. Another thread doing file operations while a thread is
   // closing the file is undefined behavior as per POSIX.
-  return platform_close(this);
+  int close_error = platform_close(this);
+  if (flush_error != 0)
+    return flush_error;
+  return close_error;
 }
 
 int File::set_buffer(void *buffer, size_t size, int buffer_mode) {

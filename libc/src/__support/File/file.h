@@ -14,20 +14,19 @@
 #ifndef LLVM_LIBC_SRC___SUPPORT_FILE_FILE_H
 #define LLVM_LIBC_SRC___SUPPORT_FILE_FILE_H
 
-#include "file_io_result.h"
-#include "file_mode.h"
 #include "hdr/stdint_proxy.h"
 #include "hdr/stdio_macros.h"
 #include "hdr/types/off_t.h"
+#include "hdr/types/size_t.h"
 #include "hdr/types/wchar_t.h"
 #include "hdr/types/wint_t.h"
+#include "src/__support/File/file_io_result.h"
+#include "src/__support/File/file_mode.h"
 #include "src/__support/error_or.h"
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/threads/mutex.h"
 #include "src/__support/wchar/mbstate.h"
-
-#include <stddef.h>
 
 namespace LIBC_NAMESPACE_DECL {
 
@@ -350,6 +349,7 @@ private:
   FileIOResult read_from_platform(uint8_t *dst, size_t min_bytes,
                                   size_t max_bytes);
   size_t copy_data_from_buf(uint8_t *data, size_t len);
+  int flush_write_buf_unlocked();
 
   LIBC_INLINE constexpr void adjust_buf() {
     if (read_allowed() && (buf == nullptr || bufsize == 0)) {

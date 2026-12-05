@@ -20,12 +20,14 @@ add_object_library(
   DEPENDS
     .file_io_result
     libc.hdr.errno_macros
+    libc.hdr.func.free
     libc.hdr.func.realloc
     libc.hdr.stdint_proxy
     libc.hdr.stdio_macros
     libc.hdr.types.char32_t
     libc.hdr.types.char8_t
     libc.hdr.types.off_t
+    libc.hdr.types.size_t
     libc.hdr.types.wchar_t
     libc.hdr.types.wint_t
     libc.hdr.wchar_macros
@@ -40,6 +42,7 @@ add_object_library(
     libc.src.__support.wchar.mbstate
     libc.src.__support.wchar.wcrtomb
     libc.src.string.memory_utils.inline_memcpy
+    libc.src.string.memory_utils.inline_memmove
 )
 
 add_header_library(
