@@ -51,6 +51,26 @@ add_libc_test(
     libc.src.__support.CPP.string
 )
 
+set(sys_select_macros_compile_options "")
+if(NOT MSVC)
+  list(APPEND sys_select_macros_compile_options -Wshadow)
+  if(NOT LIBC_WNO_ERROR)
+    list(APPEND sys_select_macros_compile_options -Werror=shadow)
+  endif()
+endif()
+add_libc_test(
+  sys_select_macros_test
+  SUITE
+    libc-include-tests
+  SRCS
+    sys_select_macros_test.cpp
+  COMPILE_OPTIONS
+    ${sys_select_macros_compile_options}
+  DEPENDS
+    libc.include.llvm-libc-macros.sys_select_macros
+    libc.include.llvm-libc-types.fd_set
+)
+
 if(LIBC_TARGET_OS_IS_LINUX)
   add_libc_test(
     sys_time_macros_test
