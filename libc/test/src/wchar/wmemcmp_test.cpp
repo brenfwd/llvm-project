@@ -11,6 +11,7 @@
 ///
 //===----------------------------------------------------------------------===//
 
+#include "hdr/stdint_proxy.h"
 #include "hdr/types/size_t.h"
 #include "hdr/types/wchar_t.h"
 #include "src/wchar/wmemcmp.h"
@@ -70,6 +71,24 @@ TEST(LlvmLibcWMemcmpTest, LhsRhsAreTheSameLong) {
   const wchar_t *lhs = L"aaaaaaaaaaaaaa";
   const wchar_t *rhs = L"aaaaaaaaaaaaaa";
   EXPECT_EQ(LIBC_NAMESPACE::wmemcmp(lhs, rhs, 15), 0);
+}
+
+TEST(LlvmLibcWMemcmpTest, ExtremeWcharValues) {
+  const wchar_t min_buf[2] = {L'\0', WCHAR_MIN};
+  const wchar_t ascii_buf[2] = {L'\0', L'a'};
+  const wchar_t max_buf[2] = {L'\0', WCHAR_MAX};
+
+  EXPECT_EQ(LIBC_NAMESPACE::wmemcmp(min_buf, min_buf, 2), 0);
+  EXPECT_EQ(LIBC_NAMESPACE::wmemcmp(max_buf, max_buf, 2), 0);
+
+  EXPECT_LT(LIBC_NAMESPACE::wmemcmp(min_buf, max_buf, 2), 0);
+  EXPECT_GT(LIBC_NAMESPACE::wmemcmp(max_buf, min_buf, 2), 0);
+
+  EXPECT_LT(LIBC_NAMESPACE::wmemcmp(min_buf, ascii_buf, 2), 0);
+  EXPECT_GT(LIBC_NAMESPACE::wmemcmp(ascii_buf, min_buf, 2), 0);
+
+  EXPECT_LT(LIBC_NAMESPACE::wmemcmp(ascii_buf, max_buf, 2), 0);
+  EXPECT_GT(LIBC_NAMESPACE::wmemcmp(max_buf, ascii_buf, 2), 0);
 }
 
 #if defined(LIBC_ADD_NULL_CHECKS)
