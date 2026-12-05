@@ -55,10 +55,44 @@ add_libc_test(
   CXX_STANDARD
     20
   DEPENDS
-    libc.src.setjmp.sigsetjmp
-    libc.src.setjmp.siglongjmp
-    libc.src.signal.sigprocmask
-    libc.src.string.memset
-    libc.src.string.memcmp
+    libc.hdr.signal_macros
+    libc.hdr.stdint_proxy
+    libc.hdr.types.jmp_buf
+    libc.hdr.types.sigjmp_buf
     libc.hdr.types.sigset_t
+    libc.src.__support.macros.attributes
+    libc.src.setjmp.siglongjmp
+    libc.src.setjmp.sigsetjmp
+    libc.src.signal.sigprocmask
+    libc.src.string.memcmp
+    libc.src.string.memset
 )
+
+foreach(mode IN LISTS setjmp_branch_protection_modes)
+  string(MAKE_C_IDENTIFIER ${mode} mode_name)
+  if(TARGET libc.src.setjmp.aarch64.sigsetjmp_branch_protection_${mode_name})
+    add_libc_test(
+      sigsetjmp_branch_protection_${mode_name}_test
+      SUITE
+        libc-setjmp-tests
+      SRCS
+        sigsetjmp_test.cpp
+      CXX_STANDARD
+        20
+      COMPILE_OPTIONS
+        -mbranch-protection=${mode}
+      DEPENDS
+        libc.hdr.signal_macros
+        libc.hdr.stdint_proxy
+        libc.hdr.types.jmp_buf
+        libc.hdr.types.sigjmp_buf
+        libc.hdr.types.sigset_t
+        libc.src.__support.macros.attributes
+        libc.src.setjmp.aarch64.siglongjmp_branch_protection_${mode_name}
+        libc.src.setjmp.aarch64.sigsetjmp_branch_protection_${mode_name}
+        libc.src.signal.sigprocmask
+        libc.src.string.memcmp
+        libc.src.string.memset
+    )
+  endif()
+endforeach()
