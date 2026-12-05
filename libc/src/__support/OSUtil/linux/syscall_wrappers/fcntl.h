@@ -30,10 +30,10 @@ namespace LIBC_NAMESPACE_DECL {
 namespace linux_syscalls {
 
 LIBC_INLINE ErrorOr<int> fcntl(int fd, int cmd, void *arg = nullptr) {
-#ifdef SYS_fcntl
-  constexpr auto FCNTL_SYSCALL_ID = SYS_fcntl;
-#elif defined(SYS_fcntl64)
+#ifdef SYS_fcntl64
   constexpr auto FCNTL_SYSCALL_ID = SYS_fcntl64;
+#elif defined(SYS_fcntl)
+  constexpr auto FCNTL_SYSCALL_ID = SYS_fcntl;
 #else
 #error "fcntl and fcntl64 syscalls not available."
 #endif
@@ -89,26 +89,26 @@ LIBC_INLINE ErrorOr<int> fcntl(int fd, int cmd, void *arg = nullptr) {
   }
 #ifdef SYS_fcntl64
   case F_GETLK: {
-    if constexpr (FCNTL_SYSCALL_ID == SYS_fcntl64)
+    if constexpr (sizeof(struct flock) == sizeof(struct flock64))
       cmd = F_GETLK64;
     break;
   }
   case F_SETLK: {
-    if constexpr (FCNTL_SYSCALL_ID == SYS_fcntl64)
+    if constexpr (sizeof(struct flock) == sizeof(struct flock64))
       cmd = F_SETLK64;
     break;
   }
   case F_SETLKW: {
-    if constexpr (FCNTL_SYSCALL_ID == SYS_fcntl64)
+    if constexpr (sizeof(struct flock) == sizeof(struct flock64))
       cmd = F_SETLKW64;
     break;
   }
 #endif
   }
 
-  // Plain passthrough for all other commands. When only SYS_fcntl64 is
-  // available, F_GETLK/F_SETLK/F_SETLKW have been rewritten to their 64-bit
-  // variants by the cases above.
+  // Plain passthrough for all other commands. When using SYS_fcntl64 with a
+  // 64-bit struct flock, F_GETLK/F_SETLK/F_SETLKW have been rewritten to their
+  // F_*LK64 variants above.
   return syscall_checked<int>(FCNTL_SYSCALL_ID, fd, cmd, arg);
 }
 
