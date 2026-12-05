@@ -11,6 +11,7 @@
 ///
 //===----------------------------------------------------------------------===//
 
+#include "hdr/wchar_macros.h"
 #include "src/wctype/iswcntrl.h"
 
 #include "test/UnitTest/Test.h"
@@ -33,4 +34,5 @@ TEST(LlvmLibciswcntrl, DefaultLocale) {
   EXPECT_EQ(LIBC_NAMESPACE::iswcntrl(L'z'), 0);
   EXPECT_EQ(LIBC_NAMESPACE::iswcntrl(L'?'), 0);
   EXPECT_EQ(LIBC_NAMESPACE::iswcntrl(L'~'), 0);
+  EXPECT_EQ(LIBC_NAMESPACE::iswcntrl(WEOF), 0);
 }
