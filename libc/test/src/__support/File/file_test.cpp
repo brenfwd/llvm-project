@@ -11,10 +11,16 @@
 ///
 //===----------------------------------------------------------------------===//
 
+#include "hdr/errno_macros.h"
+#include "hdr/stdint_proxy.h"
+#include "hdr/stdio_macros.h"
+#include "hdr/types/off_t.h"
 #include "hdr/types/size_t.h"
 #include "hdr/wchar_macros.h"
 #include "src/__support/CPP/new.h"
+#include "src/__support/CPP/scope.h"
 #include "src/__support/File/file.h"
+#include "src/__support/File/file_io_result.h"
 #include "src/__support/File/file_mode.h"
 #include "src/__support/alloc-checker.h"
 #include "src/__support/error_or.h"
@@ -231,6 +237,150 @@ TEST(LlvmLibcFileTest, WriteUnbuffered) {
   EXPECT_STREQ(f->get_str(), data);
 
   ASSERT_EQ(f->close(), 0);
+}
+
+struct ErrorWriteLog {
+  char data[32] = {};
+  size_t len = 0;
+  bool closed = false;
+};
+
+class ErrorWriteFile : public File {
+  int err_code;
+  size_t max_bytes;
+  size_t fail_after_calls;
+  size_t write_calls = 0;
+  ErrorWriteLog *log;
+
+  static FileIOResult err_write(LIBC_NAMESPACE::File *f, const void *src,
+                                size_t len) {
+    auto *ef = static_cast<ErrorWriteFile *>(f);
+    ++ef->write_calls;
+    if (ef->err_code != 0 && ef->write_calls > ef->fail_after_calls)
+      return {0, ef->err_code};
+    size_t accepted = len < ef->max_bytes ? len : ef->max_bytes;
+    if (ef->log != nullptr) {
+      const auto *bytes = static_cast<const char *>(src);
+      for (size_t i = 0; i < accepted && ef->log->len < sizeof(ef->log->data);
+           ++i)
+        ef->log->data[ef->log->len++] = bytes[i];
+    }
+    return accepted;
+  }
+
+  static FileIOResult err_read(LIBC_NAMESPACE::File *, void *, size_t) {
+    return 0;
+  }
+
+  static ErrorOr<off_t> err_seek(LIBC_NAMESPACE::File *, off_t, int) {
+    return 0;
+  }
+
+  static int err_close(LIBC_NAMESPACE::File *f) {
+    auto *ef = static_cast<ErrorWriteFile *>(f);
+    if (ef->log != nullptr)
+      ef->log->closed = true;
+    delete ef;
+    return 0;
+  }
+
+public:
+  ErrorWriteFile(char *buffer, size_t buflen, int bufmode, int err,
+                 size_t limit, size_t ok_calls = 0,
+                 ErrorWriteLog *out_log = nullptr)
+      : LIBC_NAMESPACE::File(&err_write, &err_read, &err_seek, &err_close,
+                             reinterpret_cast<uint8_t *>(buffer), buflen,
+                             bufmode, false, FileMode("w+")),
+        err_code(err), max_bytes(limit), fail_after_calls(ok_calls),
+        log(out_log) {}
+};
+
+TEST(LlvmLibcFileTest, WriteFlushAndSeekPreserveErrorCodes) {
+  LIBC_NAMESPACE::AllocChecker ac;
+  ErrorWriteLog nbf_log;
+  auto *f_nbf =
+      new (ac) ErrorWriteFile(nullptr, 0, _IONBF, EPIPE, 0, 0, &nbf_log);
+  ASSERT_TRUE(static_cast<bool>(ac));
+  ASSERT_NE(f_nbf, nullptr);
+  LIBC_NAMESPACE::cpp::scope_exit clean_nbf([&] {
+    if (!nbf_log.closed)
+      delete f_nbf;
+  });
+  FileIOResult nbf_res = f_nbf->write("abc", 3);
+  EXPECT_EQ(nbf_res.value, size_t(0));
+  EXPECT_EQ(nbf_res.error, EPIPE);
+  EXPECT_TRUE(f_nbf->error());
+  ASSERT_EQ(f_nbf->close(), 0);
+
+  ErrorWriteLog lbf_log;
+  char lbf_buf[4] = {};
+  auto *f_lbf = new (ac)
+      ErrorWriteFile(lbf_buf, sizeof(lbf_buf), _IOLBF, EPIPE, 0, 0, &lbf_log);
+  ASSERT_TRUE(static_cast<bool>(ac));
+  ASSERT_NE(f_lbf, nullptr);
+  LIBC_NAMESPACE::cpp::scope_exit clean_lbf([&] {
+    if (!lbf_log.closed)
+      delete f_lbf;
+  });
+  FileIOResult lbf_res = f_lbf->write("ab\ncd", 5);
+  EXPECT_EQ(lbf_res.value, size_t(0));
+  EXPECT_EQ(lbf_res.error, EPIPE);
+  EXPECT_TRUE(f_lbf->error());
+  ASSERT_EQ(f_lbf->close(), 0);
+
+  ErrorWriteLog lbf_rem_log;
+  auto *f_lbf_rem = new (ac) ErrorWriteFile(lbf_buf, sizeof(lbf_buf), _IOLBF,
+                                            ENOSPC, 16, 1, &lbf_rem_log);
+  ASSERT_TRUE(static_cast<bool>(ac));
+  ASSERT_NE(f_lbf_rem, nullptr);
+  LIBC_NAMESPACE::cpp::scope_exit clean_lbf_rem([&] {
+    if (!lbf_rem_log.closed)
+      delete f_lbf_rem;
+  });
+  FileIOResult rem_res = f_lbf_rem->write("ab\n0123456789", 13);
+  EXPECT_EQ(rem_res.value, size_t(3));
+  EXPECT_EQ(rem_res.error, ENOSPC);
+  EXPECT_TRUE(f_lbf_rem->error());
+  ASSERT_EQ(f_lbf_rem->close(), 0);
+
+  ErrorWriteLog lbf_short_log;
+  auto *f_lbf_short = new (ac) ErrorWriteFile(lbf_buf, sizeof(lbf_buf), _IOLBF,
+                                              0, 2, 0, &lbf_short_log);
+  ASSERT_TRUE(static_cast<bool>(ac));
+  ASSERT_NE(f_lbf_short, nullptr);
+  LIBC_NAMESPACE::cpp::scope_exit clean_lbf_short([&] {
+    if (!lbf_short_log.closed)
+      delete f_lbf_short;
+  });
+  FileIOResult lbf_short_res = f_lbf_short->write("ab\ncd", 5);
+  EXPECT_EQ(lbf_short_res.value, size_t(2));
+  EXPECT_EQ(lbf_short_res.error, EIO);
+  EXPECT_TRUE(f_lbf_short->error());
+  ASSERT_EQ(f_lbf_short->close(), 0);
+
+  ErrorWriteLog short_log;
+  char fbf_buf[16] = {};
+  auto *f_short = new (ac)
+      ErrorWriteFile(fbf_buf, sizeof(fbf_buf), _IOFBF, 0, 2, 0, &short_log);
+  ASSERT_TRUE(static_cast<bool>(ac));
+  ASSERT_NE(f_short, nullptr);
+  LIBC_NAMESPACE::cpp::scope_exit clean_short([&] {
+    if (!short_log.closed)
+      delete f_short;
+  });
+  ASSERT_EQ(f_short->write("abcdefg", 7).value, size_t(7));
+  EXPECT_EQ(f_short->flush(), EIO);
+  EXPECT_TRUE(f_short->error());
+  f_short->clearerr();
+  auto seek_res = f_short->seek(0, SEEK_SET);
+  ASSERT_FALSE(seek_res.has_value());
+  EXPECT_EQ(seek_res.error(), EIO);
+  EXPECT_TRUE(f_short->error());
+  f_short->clearerr();
+  EXPECT_EQ(f_short->close(), EIO);
+  EXPECT_TRUE(short_log.closed);
+  EXPECT_MEM_EQ(MemoryView("abcdef", 6),
+                MemoryView(short_log.data, short_log.len));
 }
 
 TEST(LlvmLibcFileTest, ReadOnly) {
