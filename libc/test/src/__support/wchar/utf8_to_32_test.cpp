@@ -1,9 +1,14 @@
-//===-- Unittests for character_converter utf8->utf32 ---------------------===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
+//===----------------------------------------------------------------------===//
+///
+/// \file
+/// Unit tests for CharacterConverter UTF-8 to UTF-32 conversion.
+///
 //===----------------------------------------------------------------------===//
 
 #include "hdr/errno_macros.h"
