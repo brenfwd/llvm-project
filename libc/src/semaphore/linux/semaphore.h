@@ -17,11 +17,14 @@
 #include "hdr/errno_macros.h"
 #include "hdr/limits_macros.h"
 #include "hdr/offsetof_macros.h"
+#include "hdr/sys_stat_macros.h"
 #include "hdr/time_macros.h"
 #include "hdr/types/clockid_t.h"
 #include "hdr/types/mode_t.h"
 #include "hdr/types/sem_t.h"
+#include "hdr/types/size_t.h"
 #include "hdr/types/struct_timespec.h"
+#include "hdr/types/uid_t.h"
 #include "src/__support/CPP/atomic.h"
 #include "src/__support/common.h"
 #include "src/__support/error_or.h"
@@ -86,7 +89,12 @@ public:
   }
 
   // Sanity check to detect use of uninitialized or destroyed semaphores.
-  LIBC_INLINE bool is_valid() const { return canary == SEM_CANARY; }
+  LIBC_INLINE constexpr bool is_valid() const { return canary == SEM_CANARY; }
+
+  // Sanity check for named semaphores backed by shared memory.
+  LIBC_INLINE constexpr bool is_valid_shared() const {
+    return is_valid() && is_shared;
+  }
 
   LIBC_INLINE void destroy() {
     // Destroying a semaphore while threads are blocked on it is undefined
@@ -207,6 +215,40 @@ public:
   // removes a named semaphore from the filesystem.
   static int unlink(const char *name);
 };
+
+namespace internal {
+
+LIBC_INLINE constexpr int parse_protected_regular(const char *buf, size_t len) {
+  if (buf == nullptr || len == 0)
+    return 2;
+  bool valid_len = (len == 1) || (len == 2 && buf[1] == '\n');
+  if (!valid_len)
+    return 2;
+  if (buf[0] == '0')
+    return 0;
+  if (buf[0] == '1')
+    return 1;
+  return 2;
+}
+
+LIBC_INLINE constexpr bool may_open_in_sticky_dir(mode_t dir_mode,
+                                                  uid_t file_uid, uid_t dir_uid,
+                                                  uid_t caller_uid,
+                                                  int protected_regular) {
+  if (!(dir_mode & S_ISVTX))
+    return true;
+  if (protected_regular <= 0)
+    return true;
+  if (file_uid == dir_uid || file_uid == caller_uid)
+    return true;
+  if (dir_mode & S_IWOTH)
+    return false;
+  if ((dir_mode & S_IWGRP) && protected_regular >= 2)
+    return false;
+  return true;
+}
+
+} // namespace internal
 
 } // namespace LIBC_NAMESPACE_DECL
 

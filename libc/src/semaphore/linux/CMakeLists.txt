@@ -6,11 +6,14 @@ add_header_library(
     libc.hdr.errno_macros
     libc.hdr.limits_macros
     libc.hdr.offsetof_macros
+    libc.hdr.sys_stat_macros
     libc.hdr.time_macros
     libc.hdr.types.clockid_t
     libc.hdr.types.mode_t
     libc.hdr.types.sem_t
+    libc.hdr.types.size_t
     libc.hdr.types.struct_timespec
+    libc.hdr.types.uid_t
     libc.src.__support.CPP.atomic
     libc.src.__support.error_or
     libc.src.__support.libc_assert
@@ -30,19 +33,34 @@ add_object_library(
     .semaphore
     libc.hdr.errno_macros
     libc.hdr.fcntl_macros
+    libc.hdr.stdint_proxy
+    libc.hdr.sys_mman_macros
+    libc.hdr.sys_stat_macros
+    libc.hdr.types.mode_t
+    libc.hdr.types.off_t
+    libc.hdr.types.size_t
+    libc.hdr.types.ssize_t
+    libc.hdr.types.struct_stat
+    libc.hdr.types.uid_t
     libc.src.__support.CPP.array
+    libc.src.__support.CPP.mutex
     libc.src.__support.CPP.new
     libc.src.__support.CPP.string_view
     libc.src.__support.ctype_utils
     libc.src.__support.error_or
+    libc.src.__support.macros.attributes
+    libc.src.__support.OSUtil.linux.stat.stat_via_statx
     libc.src.__support.OSUtil.linux.syscall_wrappers.close
     libc.src.__support.OSUtil.linux.syscall_wrappers.ftruncate
+    libc.src.__support.OSUtil.linux.syscall_wrappers.geteuid
     libc.src.__support.OSUtil.linux.syscall_wrappers.getrandom
     libc.src.__support.OSUtil.linux.syscall_wrappers.link
     libc.src.__support.OSUtil.linux.syscall_wrappers.mmap
     libc.src.__support.OSUtil.linux.syscall_wrappers.munmap
     libc.src.__support.OSUtil.linux.syscall_wrappers.open
+    libc.src.__support.OSUtil.linux.syscall_wrappers.read
     libc.src.__support.OSUtil.linux.syscall_wrappers.unlink
+    libc.src.__support.threads.raw_mutex
     libc.src.string.memory_utils.inline_memcpy
     libc.src.sys.mman.linux.shm_common
 )
@@ -117,8 +135,8 @@ add_entrypoint_object(
   DEPENDS
     .named_semaphore
     .semaphore
-    libc.hdr.errno_macros
     libc.hdr.types.sem_t
+    libc.src.__support.libc_errno
     libc.src.__support.macros.null_check
     libc.src.errno.errno
 )

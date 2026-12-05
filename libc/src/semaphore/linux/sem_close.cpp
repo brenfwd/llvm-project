@@ -13,7 +13,6 @@
 
 #include "src/semaphore/sem_close.h"
 
-#include "hdr/errno_macros.h"
 #include "hdr/types/sem_t.h"
 #include "src/__support/common.h"
 #include "src/__support/libc_errno.h"
@@ -27,11 +26,6 @@ LLVM_LIBC_FUNCTION(int, sem_close, (sem_t * sem)) {
   LIBC_CRASH_ON_NULLPTR(sem);
 
   Semaphore *semaphore = reinterpret_cast<Semaphore *>(sem);
-  if (!semaphore->is_valid()) {
-    libc_errno = EINVAL;
-    return -1;
-  }
-
   if (int err = Semaphore::close(semaphore)) {
     libc_errno = err;
     return -1;
