@@ -26,13 +26,23 @@ add_entrypoint_object(
     regexec.h
   DEPENDS
     libc.hdr.regex_macros
+    libc.hdr.stdint_proxy
     libc.hdr.types.regex_t
     libc.hdr.types.regmatch_t
+    libc.hdr.types.regoff_t
     libc.hdr.types.size_t
+    libc.src.__support.checked_ptr
+    libc.src.__support.CPP.algorithm
+    libc.src.__support.CPP.array
+    libc.src.__support.CPP.limits
     libc.src.__support.CPP.mutex
+    libc.src.__support.CPP.new
+    libc.src.__support.CPP.span
     libc.src.__support.CPP.string_view
+    libc.src.__support.CPP.unique_ptr
     libc.src.__support.libc_assert
     libc.src.__support.macros.null_check
+    libc.src.__support.regex.regex_expr_pool
     libc.src.__support.regex.regex_internal
     libc.src.__support.regex.regex_matcher
 )

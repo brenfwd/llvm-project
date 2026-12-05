@@ -32,6 +32,9 @@ add_header_library(
     regex_internal.h
   DEPENDS
     .regex_expr_pool
+    libc.hdr.stdint_proxy
+    libc.hdr.types.size_t
+    libc.src.__support.CPP.unique_ptr
     libc.src.__support.macros.config
     libc.src.__support.threads.spin_lock
 )
@@ -51,6 +54,7 @@ add_object_library(
     libc.src.__support.checked_ptr
     libc.src.__support.CPP.algorithm
     libc.src.__support.CPP.new
+    libc.src.__support.CPP.span
     libc.src.__support.CPP.string_view
     libc.src.__support.CPP.type_traits
     libc.src.__support.CPP.unique_ptr
@@ -69,11 +73,13 @@ add_object_library(
     regex_parser.h
   DEPENDS
     .regex_expr_pool
+    .regex_internal
     libc.hdr.limits_macros
     libc.hdr.regex_macros
     libc.hdr.stdint_proxy
     libc.hdr.types.size_t
     libc.src.__support.checked_ptr
+    libc.src.__support.CPP.algorithm
     libc.src.__support.CPP.array
     libc.src.__support.CPP.bitset
     libc.src.__support.CPP.new
