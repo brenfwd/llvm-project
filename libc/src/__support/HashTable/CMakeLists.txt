@@ -45,6 +45,8 @@ add_header_library(
   COMPILE_OPTIONS
     ${randomness_compile_flags}
   DEPENDS
+    libc.hdr.stdint_proxy
+    libc.hdr.types.size_t
     libc.src.__support.hash
     libc.src.__support.common
     ${randomness_extra_depends}

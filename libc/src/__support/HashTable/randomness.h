@@ -14,6 +14,8 @@
 #ifndef LLVM_LIBC_SRC___SUPPORT_HASHTABLE_RANDOMNESS_H
 #define LLVM_LIBC_SRC___SUPPORT_HASHTABLE_RANDOMNESS_H
 
+#include "hdr/stdint_proxy.h"
+#include "hdr/types/size_t.h"
 #include "src/__support/common.h"
 #include "src/__support/hash.h"
 #include "src/__support/macros/attributes.h"
@@ -45,12 +47,13 @@ LIBC_INLINE uint64_t next_random_seed() {
     while (count > 0) {
       auto len = linux_syscalls::getrandom(buffer, count, 0);
       if (!len.has_value()) {
-        if (len.error() == ENOSYS)
+        if (len.error() != EINTR)
           break;
         continue;
       }
-      count -= len.value();
-      buffer += len.value();
+      const size_t bytes_read = static_cast<size_t>(*len);
+      count -= bytes_read;
+      buffer += bytes_read;
     }
 #endif
     state.update(&entropy, sizeof(entropy));
