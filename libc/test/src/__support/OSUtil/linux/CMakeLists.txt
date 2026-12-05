@@ -32,3 +32,40 @@ add_libc_test(
     libc.src.signal.sigaction
     libc.src.signal.raise
 )
+
+set(auxv_test_deps
+  libc.hdr.sys_auxv_macros
+  libc.src.__support.CPP.atomic
+  libc.src.__support.CPP.optional
+  libc.src.__support.CPP.scope
+  libc.src.__support.OSUtil.linux.auxv
+  libc.src.__support.macros.config
+  libc.src.__support.threads.sleep
+)
+set(auxv_test_copts "")
+set(auxv_test_link_libs "")
+if(LLVM_LIBC_FULL_BUILD)
+  if("libc.src.pthread.pthread_create" IN_LIST TARGET_LLVMLIBC_ENTRYPOINTS)
+    list(APPEND auxv_test_deps
+      libc.hdr.types.pthread_t
+      libc.src.pthread.pthread_create
+      libc.src.pthread.pthread_join
+    )
+    list(APPEND auxv_test_copts "-DLIBC_AUXV_TEST_HAS_PTHREAD")
+  endif()
+else()
+  list(APPEND auxv_test_link_libs -pthread)
+  list(APPEND auxv_test_copts "-DLIBC_AUXV_TEST_HAS_PTHREAD")
+endif()
+
+add_libc_test(
+  auxv_test
+  SUITE libc-osutil-tests
+  SRCS auxv_test.cpp
+  DEPENDS
+    ${auxv_test_deps}
+  COMPILE_OPTIONS
+    ${auxv_test_copts}
+  LINK_LIBRARIES
+    ${auxv_test_link_libs}
+)
