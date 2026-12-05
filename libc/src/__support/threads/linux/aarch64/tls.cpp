@@ -1,9 +1,14 @@
-//===-- Implementation of tls for aarch64 ---------------------------------===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
+//===----------------------------------------------------------------------===//
+///
+/// \file
+/// Implementation of TLS initialization and cleanup for Linux AArch64.
+///
 //===----------------------------------------------------------------------===//
 
 #include "config/app.h"
@@ -27,10 +32,10 @@ namespace LIBC_NAMESPACE_DECL {
 [[gnu::flatten]] void init_tls(TLSDescriptor &tls_descriptor) {
   // aarch64 follows the variant 1 TLS layout:
   //
-  // 1. First entry is the dynamic thread vector pointer
-  // 2. Second entry is a 8-byte reserved word (used for attrib).
-  // 3. Padding for alignment.
-  // 4. The TLS data from the ELF image.
+  // - First entry is the dynamic thread vector pointer.
+  // - Second entry is an 8-byte reserved word (used for attrib).
+  // - Padding for alignment.
+  // - The TLS data from the ELF image.
   //
   // The thread pointer points to the first entry.
 
