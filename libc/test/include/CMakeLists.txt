@@ -633,3 +633,17 @@ foreach(target ${TARGET_PUBLIC_HEADERS})
     )
   endforeach()
 endforeach()
+
+add_libc_test(
+  stdlib_test
+  SUITE
+    libc-include-tests
+  SRCS
+    stdlib_test.cpp
+  DEPENDS
+    libc.include.stdlib
+    libc.src.__support.CPP.type_traits
+    libc.src.__support.macros.config
+    libc.src.stdlib.a64l
+    libc.src.stdlib.l64a
+)
