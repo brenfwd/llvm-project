@@ -58,18 +58,16 @@
   for ((var) = SLIST_FIRST(head); (var); (var) = SLIST_NEXT(var, field))
 
 #define SLIST_FOREACH_FROM(var, head, field)                                   \
-  if (!(var))                                                                  \
-    (var) = SLIST_FIRST(head);                                                 \
-  for (; (var); (var) = SLIST_NEXT(var, field))
+  for ((var) = ((var) ? (var) : SLIST_FIRST(head)); (var);                     \
+       (var) = SLIST_NEXT(var, field))
 
 #define SLIST_FOREACH_SAFE(var, head, field, tvar)                             \
   for ((var) = SLIST_FIRST(head);                                              \
        (var) && ((tvar) = SLIST_NEXT(var, field), 1); (var) = (tvar))
 
 #define SLIST_FOREACH_FROM_SAFE(var, head, field, tvar)                        \
-  if (!(var))                                                                  \
-    (var) = SLIST_FIRST(head);                                                 \
-  for (; (var) && ((tvar) = SLIST_NEXT(var, field), 1); (var) = (tvar))
+  for ((var) = ((var) ? (var) : SLIST_FIRST(head));                            \
+       (var) && ((tvar) = SLIST_NEXT(var, field), 1); (var) = (tvar))
 
 // Singly-linked list functions.
 
@@ -174,18 +172,16 @@
   for ((var) = STAILQ_FIRST(head); (var); (var) = STAILQ_NEXT(var, field))
 
 #define STAILQ_FOREACH_FROM(var, head, field)                                  \
-  if (!(var))                                                                  \
-    (var) = STAILQ_FIRST(head);                                                \
-  for (; (var); (var) = STAILQ_NEXT(var, field))
+  for ((var) = ((var) ? (var) : STAILQ_FIRST(head)); (var);                    \
+       (var) = STAILQ_NEXT(var, field))
 
 #define STAILQ_FOREACH_SAFE(var, head, field, tvar)                            \
   for ((var) = STAILQ_FIRST(head);                                             \
        (var) && ((tvar) = STAILQ_NEXT(var, field), 1); (var) = (tvar))
 
 #define STAILQ_FOREACH_FROM_SAFE(var, head, field, tvar)                       \
-  if (!(var))                                                                  \
-    (var) = STAILQ_FIRST(head);                                                \
-  for (; (var) && ((tvar) = STAILQ_NEXT(var, field), 1); (var) = (tvar))
+  for ((var) = ((var) ? (var) : STAILQ_FIRST(head));                           \
+       (var) && ((tvar) = STAILQ_NEXT(var, field), 1); (var) = (tvar))
 
 // Singly-linked tail queue functions.
 
