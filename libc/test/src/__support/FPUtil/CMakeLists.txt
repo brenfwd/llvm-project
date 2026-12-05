@@ -15,6 +15,23 @@ add_fp_unittest(
     "-frounding-math"
 )
 
+add_fp_unittest(
+  dyadic_float_rounding_test
+  SUITE
+    libc-fputil-tests
+  SRCS
+    dyadic_float_rounding_test.cpp
+  DEPENDS
+    libc.src.__support.FPUtil.dyadic_float
+    libc.src.__support.big_int
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+    libc.src.__support.sign
+  COMPILE_OPTIONS
+    # Prevent constant folding with a default rounding mode.
+    "-frounding-math"
+)
+
 add_libc_test(
   fpbits_test
   SUITE
