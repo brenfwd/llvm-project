@@ -5,14 +5,16 @@ add_entrypoint_object(
   HDRS
     ../select.h
   DEPENDS
+    libc.hdr.errno_macros
     libc.hdr.types.fd_set
     libc.hdr.types.struct_timespec
     libc.hdr.types.struct_timeval
+    libc.hdr.types.time_t
     libc.src.__support.CPP.limits
     libc.src.__support.OSUtil.linux.syscall_wrappers.pselect6
-    libc.src.__support.common
     libc.src.__support.libc_errno
-    libc.src.__support.macros.config
+    libc.src.__support.macros.optimization
+    libc.src.errno.errno
 )
 
 add_entrypoint_object(

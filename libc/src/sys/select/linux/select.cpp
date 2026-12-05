@@ -13,14 +13,17 @@
 
 #include "src/sys/select/select.h"
 
+#include "hdr/errno_macros.h"
 #include "hdr/types/fd_set.h"
 #include "hdr/types/struct_timespec.h"
 #include "hdr/types/struct_timeval.h"
+#include "hdr/types/time_t.h"
 #include "src/__support/CPP/limits.h"
 #include "src/__support/OSUtil/linux/syscall_wrappers/pselect6.h"
 #include "src/__support/common.h"
 #include "src/__support/libc_errno.h"
 #include "src/__support/macros/config.h"
+#include "src/__support/macros/optimization.h"
 
 namespace LIBC_NAMESPACE_DECL {
 
@@ -35,6 +38,10 @@ LLVM_LIBC_FUNCTION(int, select,
   struct timespec ts;
   struct timespec *tsp = nullptr;
   if (timeout != nullptr) {
+    if (LIBC_UNLIKELY(timeout->tv_sec < 0 || timeout->tv_usec < 0)) {
+      libc_errno = EINVAL;
+      return -1;
+    }
     // In general, if the tv_sec and tv_usec in |timeout| are correctly set,
     // then converting tv_usec to nanoseconds will not be a problem. However,
     // if tv_usec in |timeout| is more than a second, it can lead to overflows.
@@ -56,7 +63,7 @@ LLVM_LIBC_FUNCTION(int, select,
     libc_errno = result.error();
     return -1;
   }
-  return result.value();
+  return *result;
 }
 
 } // namespace LIBC_NAMESPACE_DECL
