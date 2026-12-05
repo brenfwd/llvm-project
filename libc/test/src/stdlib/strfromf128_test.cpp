@@ -160,6 +160,12 @@ TEST_F(LlvmLibcStrfromlTest, InsufficientBufferSize) {
   result = LIBC_NAMESPACE::strfromf128(buff, 5, "%.5f", 1.05);
   EXPECT_EQ(result, 7);
   ASSERT_STREQ(buff, "1.05");
+
+  using LIBC_NAMESPACE::testing::ErrnoSetterMatcher::Succeeds;
+  EXPECT_THAT(LIBC_NAMESPACE::strfromf128(nullptr, 0, "%.2f", 0x1.4p+0),
+              Succeeds(4));
+  EXPECT_THAT(LIBC_NAMESPACE::strfromf128(nullptr, 0, "%a", 0x1.0p+0),
+              Succeeds(6));
 }
 
 TEST_F(LlvmLibcStrfromlTest, InfNanValues) {
@@ -192,5 +198,15 @@ TEST_F(LlvmLibcStrfromlTest, InfNanValues) {
     EXPECT_STREQ_LEN(result, buff, "-NAN");
   }
 }
+
+#if defined(LIBC_ADD_NULL_CHECKS)
+TEST_F(LlvmLibcStrfromlTest, NullPointerCrash) {
+  ASSERT_DEATH([] { LIBC_NAMESPACE::strfromf128(nullptr, 1, "%f", 0x1.0p+0); },
+               WITH_SIGNAL(-1));
+  ASSERT_DEATH(
+      [] { LIBC_NAMESPACE::strfromf128(nullptr, 0, nullptr, 0x1.0p+0); },
+      WITH_SIGNAL(-1));
+}
+#endif // defined(LIBC_ADD_NULL_CHECKS)
 
 } // namespace
