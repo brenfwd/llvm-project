@@ -54,12 +54,14 @@ add_libc_test(
     mbrtowc_test.cpp
   DEPENDS
     libc.hdr.errno_macros
+    libc.hdr.types.mbstate_t
+    libc.hdr.types.size_t
+    libc.hdr.types.wchar_t
     libc.src.__support.wchar.mbstate
     libc.src.string.memset
     libc.src.wchar.mbrtowc
-    libc.hdr.types.mbstate_t
-    libc.hdr.types.wchar_t
     libc.test.UnitTest.ErrnoCheckingTest
+    libc.test.UnitTest.ErrnoSetterMatcher
 )
 
 add_libc_test(

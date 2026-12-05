@@ -22,6 +22,13 @@ add_libc_test(
   SRCS
     utf8_to_32_test.cpp
   DEPENDS
+    libc.hdr.errno_macros
+    libc.hdr.stdint_proxy
+    libc.hdr.types.char8_t
+    libc.hdr.types.char32_t
+    libc.hdr.types.size_t
+    libc.hdr.types.wchar_t
+    libc.src.__support.common
     libc.src.__support.error_or
     libc.src.__support.macros.properties.types
     libc.src.__support.wchar.character_converter
@@ -35,6 +42,10 @@ add_libc_test(
   SRCS
     utf32_to_8_test.cpp
   DEPENDS
+    libc.hdr.errno_macros
+    libc.hdr.types.char32_t
+    libc.hdr.types.wchar_t
+    libc.src.__support.common
     libc.src.__support.error_or
     libc.src.__support.macros.properties.types
     libc.src.__support.wchar.character_converter

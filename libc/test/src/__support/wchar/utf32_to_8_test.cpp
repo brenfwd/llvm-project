@@ -11,6 +11,9 @@
 ///
 //===----------------------------------------------------------------------===//
 
+#include "hdr/errno_macros.h"
+#include "hdr/types/char32_t.h"
+#include "hdr/types/wchar_t.h"
 #include "src/__support/common.h"
 #include "src/__support/macros/properties/types.h"
 #include "src/__support/wchar/character_converter.h"
@@ -254,4 +257,37 @@ TEST(LlvmLibcCharacterConverterUTF32To8Test, InvalidState) {
   LIBC_NAMESPACE::internal::mbstate s11{0, 0, 5};
   LIBC_NAMESPACE::internal::CharacterConverter c11(&s11);
   ASSERT_FALSE(c11.isValidState());
+}
+
+TYPED_TEST(LlvmLibcTypedCharacterConverterUTF32To8Test, RejectSurrogates) {
+  using CharType32 = TypeParam;
+  auto push_val = [](char32_t val, bool &is_empty, bool &is_full) -> int {
+    LIBC_NAMESPACE::internal::mbstate state{};
+    LIBC_NAMESPACE::internal::CharacterConverter cr(&state);
+    int err = cr.push(static_cast<CharType32>(val));
+    is_empty = cr.isEmpty();
+    is_full = cr.isFull();
+    return err;
+  };
+
+  bool empty = false;
+  bool full = false;
+
+  EXPECT_EQ(push_val(0xD800, empty, full), EILSEQ);
+  EXPECT_TRUE(empty);
+  EXPECT_EQ(push_val(0xDBFF, empty, full), EILSEQ);
+  EXPECT_TRUE(empty);
+  EXPECT_EQ(push_val(0xDC00, empty, full), EILSEQ);
+  EXPECT_TRUE(empty);
+  EXPECT_EQ(push_val(0xDFFF, empty, full), EILSEQ);
+  EXPECT_TRUE(empty);
+  EXPECT_EQ(push_val(0x110000, empty, full), EILSEQ);
+  EXPECT_TRUE(empty);
+
+  EXPECT_EQ(push_val(0xD7FF, empty, full), 0);
+  EXPECT_TRUE(full);
+  EXPECT_EQ(push_val(0xE000, empty, full), 0);
+  EXPECT_TRUE(full);
+  EXPECT_EQ(push_val(0x10FFFF, empty, full), 0);
+  EXPECT_TRUE(full);
 }

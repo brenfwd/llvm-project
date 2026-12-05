@@ -13,11 +13,13 @@
 
 #include "hdr/errno_macros.h"
 #include "hdr/types/mbstate_t.h"
+#include "hdr/types/size_t.h"
 #include "hdr/types/wchar_t.h"
 #include "src/__support/wchar/mbstate.h"
 #include "src/string/memset.h"
 #include "src/wchar/mbrtowc.h"
 #include "test/UnitTest/ErrnoCheckingTest.h"
+#include "test/UnitTest/ErrnoSetterMatcher.h"
 #include "test/UnitTest/Test.h"
 
 using LlvmLibcMBRToWCTest = LIBC_NAMESPACE::testing::ErrnoCheckingTest;
@@ -219,4 +221,148 @@ TEST_F(LlvmLibcMBRToWCTest, InvalidMBState) {
   size_t n = LIBC_NAMESPACE::mbrtowc(dest, ch, 2, mb);
   ASSERT_EQ(static_cast<int>(n), -1);
   ASSERT_ERRNO_EQ(EINVAL);
+}
+
+TEST_F(LlvmLibcMBRToWCTest, RejectOverlongSurrogateAndOutOfRange) {
+  using LIBC_NAMESPACE::testing::ErrnoSetterMatcher::Fails;
+  constexpr size_t ERR = static_cast<size_t>(-1);
+
+  {
+    mbstate_t mb{};
+    wchar_t wc = L'Z';
+    const char s[] = {static_cast<char>(0xC0), static_cast<char>(0x80)};
+    EXPECT_THAT(LIBC_NAMESPACE::mbrtowc(&wc, s, sizeof(s), &mb),
+                Fails(EILSEQ, ERR));
+    EXPECT_EQ(wc, L'Z');
+  }
+  {
+    mbstate_t mb{};
+    wchar_t wc = L'Z';
+    const char s[] = {static_cast<char>(0xC0), static_cast<char>(0xAF)};
+    EXPECT_THAT(LIBC_NAMESPACE::mbrtowc(&wc, s, sizeof(s), &mb),
+                Fails(EILSEQ, ERR));
+    EXPECT_EQ(wc, L'Z');
+  }
+  {
+    mbstate_t mb{};
+    wchar_t wc = L'Z';
+    const char s[] = {static_cast<char>(0xC1), static_cast<char>(0xBF)};
+    EXPECT_THAT(LIBC_NAMESPACE::mbrtowc(&wc, s, sizeof(s), &mb),
+                Fails(EILSEQ, ERR));
+    EXPECT_EQ(wc, L'Z');
+  }
+  {
+    mbstate_t mb{};
+    wchar_t wc = L'Z';
+    const char s[] = {static_cast<char>(0xE0), static_cast<char>(0x80),
+                      static_cast<char>(0xAF)};
+    EXPECT_THAT(LIBC_NAMESPACE::mbrtowc(&wc, s, sizeof(s), &mb),
+                Fails(EILSEQ, ERR));
+    EXPECT_EQ(wc, L'Z');
+  }
+  {
+    mbstate_t mb{};
+    wchar_t wc = L'Z';
+    const char s[] = {static_cast<char>(0xED), static_cast<char>(0xA0),
+                      static_cast<char>(0x80)};
+    EXPECT_THAT(LIBC_NAMESPACE::mbrtowc(&wc, s, sizeof(s), &mb),
+                Fails(EILSEQ, ERR));
+    EXPECT_EQ(wc, L'Z');
+  }
+  {
+    mbstate_t mb{};
+    wchar_t wc = L'Z';
+    const char s[] = {static_cast<char>(0xED), static_cast<char>(0xBF),
+                      static_cast<char>(0xBF)};
+    EXPECT_THAT(LIBC_NAMESPACE::mbrtowc(&wc, s, sizeof(s), &mb),
+                Fails(EILSEQ, ERR));
+    EXPECT_EQ(wc, L'Z');
+  }
+  {
+    mbstate_t mb{};
+    wchar_t wc = L'Z';
+    const char s[] = {static_cast<char>(0xF0), static_cast<char>(0x80),
+                      static_cast<char>(0x80), static_cast<char>(0x80)};
+    EXPECT_THAT(LIBC_NAMESPACE::mbrtowc(&wc, s, sizeof(s), &mb),
+                Fails(EILSEQ, ERR));
+    EXPECT_EQ(wc, L'Z');
+  }
+  {
+    mbstate_t mb{};
+    wchar_t wc = L'Z';
+    const char s[] = {static_cast<char>(0xF4), static_cast<char>(0x90),
+                      static_cast<char>(0x80), static_cast<char>(0x80)};
+    EXPECT_THAT(LIBC_NAMESPACE::mbrtowc(&wc, s, sizeof(s), &mb),
+                Fails(EILSEQ, ERR));
+    EXPECT_EQ(wc, L'Z');
+  }
+  {
+    mbstate_t mb{};
+    wchar_t wc = L'Z';
+    const char s[] = {static_cast<char>(0xF5), static_cast<char>(0x80),
+                      static_cast<char>(0x80), static_cast<char>(0x80)};
+    EXPECT_THAT(LIBC_NAMESPACE::mbrtowc(&wc, s, sizeof(s), &mb),
+                Fails(EILSEQ, ERR));
+    EXPECT_EQ(wc, L'Z');
+  }
+}
+
+TEST_F(LlvmLibcMBRToWCTest, IncrementalInvalidSecondByte) {
+  using LIBC_NAMESPACE::testing::ErrnoSetterMatcher::Fails;
+  using LIBC_NAMESPACE::testing::ErrnoSetterMatcher::Succeeds;
+  constexpr size_t INCOMPLETE = static_cast<size_t>(-2);
+  constexpr size_t ERR = static_cast<size_t>(-1);
+
+  {
+    mbstate_t mb{};
+    wchar_t wc = L'Z';
+    const char lead = static_cast<char>(0xED);
+    const char rest[] = {static_cast<char>(0xA0), static_cast<char>(0x80)};
+    EXPECT_THAT(LIBC_NAMESPACE::mbrtowc(&wc, &lead, 1, &mb),
+                Succeeds(INCOMPLETE));
+    EXPECT_EQ(wc, L'Z');
+    EXPECT_THAT(LIBC_NAMESPACE::mbrtowc(&wc, rest, sizeof(rest), &mb),
+                Fails(EILSEQ, ERR));
+    EXPECT_EQ(wc, L'Z');
+  }
+  {
+    mbstate_t mb{};
+    wchar_t wc = L'Z';
+    const char lead = static_cast<char>(0xE0);
+    const char rest[] = {static_cast<char>(0x80), static_cast<char>(0xAF)};
+    EXPECT_THAT(LIBC_NAMESPACE::mbrtowc(&wc, &lead, 1, &mb),
+                Succeeds(INCOMPLETE));
+    EXPECT_EQ(wc, L'Z');
+    EXPECT_THAT(LIBC_NAMESPACE::mbrtowc(&wc, rest, sizeof(rest), &mb),
+                Fails(EILSEQ, ERR));
+    EXPECT_EQ(wc, L'Z');
+  }
+}
+
+TEST_F(LlvmLibcMBRToWCTest, PopUTF32RejectsCraftedPartialMBState) {
+  using LIBC_NAMESPACE::testing::ErrnoSetterMatcher::Fails;
+  constexpr size_t ERR = static_cast<size_t>(-1);
+  const char cont = static_cast<char>(0x80);
+
+  // Pre-populated 2-byte partial state that passes isValidState() and push(),
+  // then fails canonical-length validation inside pop_utf32().
+  {
+    LIBC_NAMESPACE::internal::mbstate raw_mb{0x00, 1, 2};
+    wchar_t wc = L'Z';
+    EXPECT_THAT(LIBC_NAMESPACE::mbrtowc(
+                    &wc, &cont, 1, reinterpret_cast<mbstate_t *>(&raw_mb)),
+                Fails(EILSEQ, ERR));
+    EXPECT_EQ(wc, L'Z');
+  }
+
+  // Pre-populated 3-byte partial state whose final byte completes U+D800 inside
+  // pop_utf32(), exercising the pop_utf32() EILSEQ branch in internal::mbrtowc.
+  {
+    LIBC_NAMESPACE::internal::mbstate raw_mb{0xD800 >> 6, 2, 3};
+    wchar_t wc = L'Z';
+    EXPECT_THAT(LIBC_NAMESPACE::mbrtowc(
+                    &wc, &cont, 1, reinterpret_cast<mbstate_t *>(&raw_mb)),
+                Fails(EILSEQ, ERR));
+    EXPECT_EQ(wc, L'Z');
+  }
 }
