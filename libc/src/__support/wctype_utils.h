@@ -14,8 +14,8 @@
 #ifndef LLVM_LIBC_SRC___SUPPORT_WCTYPE_UTILS_H
 #define LLVM_LIBC_SRC___SUPPORT_WCTYPE_UTILS_H
 
+#include "hdr/stdint_proxy.h"
 #include "hdr/types/wchar_t.h"
-#include "src/__support/CPP/bit.h"
 #include "src/__support/macros/attributes.h" // LIBC_INLINE
 #include "src/__support/macros/config.h"
 
@@ -336,7 +336,7 @@ LIBC_INLINE constexpr bool isxdigit(wchar_t wch) {
 }
 
 LIBC_INLINE constexpr bool iscntrl(wchar_t wch) {
-  return (wch < 0x20 || wch == 0x7f);
+  return (static_cast<unsigned>(wch) < 0x20 || wch == 0x7f);
 }
 
 LIBC_INLINE constexpr bool ispunct(wchar_t wch) {

@@ -204,7 +204,10 @@ add_header_library(
 )
 
 list(APPEND wctype_utils_deps
+  libc.hdr.stdint_proxy
   libc.hdr.types.wchar_t
+  libc.src.__support.macros.attributes
+  libc.src.__support.macros.config
 )
 
 if("${LIBC_CONF_WCTYPE_MODE}" STREQUAL "LIBC_WCTYPE_MODE_UTF8")
