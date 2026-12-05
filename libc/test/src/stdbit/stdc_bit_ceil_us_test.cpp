@@ -40,3 +40,16 @@ TEST(LlvmLibcStdcBitceilUsTest, OneMoreThanPowsTwo) {
                   static_cast<unsigned short>((1U << i) + 1)),
               static_cast<unsigned short>(1U << (i + 1)));
 }
+
+TEST(LlvmLibcStdcBitceilUsTest, Overflow) {
+  constexpr unsigned short MAX_VAL =
+      LIBC_NAMESPACE::cpp::numeric_limits<unsigned short>::max();
+  constexpr unsigned short MAX_POW2 =
+      static_cast<unsigned short>((MAX_VAL >> 1) + 1U);
+  EXPECT_EQ(LIBC_NAMESPACE::stdc_bit_ceil_us(MAX_POW2), MAX_POW2);
+  EXPECT_EQ(LIBC_NAMESPACE::stdc_bit_ceil_us(
+                static_cast<unsigned short>(MAX_POW2 + 1U)),
+            static_cast<unsigned short>(0));
+  EXPECT_EQ(LIBC_NAMESPACE::stdc_bit_ceil_us(MAX_VAL),
+            static_cast<unsigned short>(0));
+}

@@ -34,3 +34,12 @@ TEST(LlvmLibcStdcBitceilUllTest, OneMoreThanPowsTwo) {
     EXPECT_EQ(LIBC_NAMESPACE::stdc_bit_ceil_ull((1ULL << i) + 1),
               1ULL << (i + 1));
 }
+
+TEST(LlvmLibcStdcBitceilUllTest, Overflow) {
+  constexpr unsigned long long MAX_VAL =
+      LIBC_NAMESPACE::cpp::numeric_limits<unsigned long long>::max();
+  constexpr unsigned long long MAX_POW2 = (MAX_VAL >> 1) + 1ULL;
+  EXPECT_EQ(LIBC_NAMESPACE::stdc_bit_ceil_ull(MAX_POW2), MAX_POW2);
+  EXPECT_EQ(LIBC_NAMESPACE::stdc_bit_ceil_ull(MAX_POW2 + 1ULL), 0ULL);
+  EXPECT_EQ(LIBC_NAMESPACE::stdc_bit_ceil_ull(MAX_VAL), 0ULL);
+}

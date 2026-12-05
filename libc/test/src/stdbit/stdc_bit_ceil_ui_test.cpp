@@ -33,3 +33,12 @@ TEST(LlvmLibcStdcBitceilUiTest, OneMoreThanPowsTwo) {
   for (unsigned i = 1U; i != UINT_WIDTH - 1; ++i)
     EXPECT_EQ(LIBC_NAMESPACE::stdc_bit_ceil_ui((1U << i) + 1), 1U << (i + 1));
 }
+
+TEST(LlvmLibcStdcBitceilUiTest, Overflow) {
+  constexpr unsigned MAX_VAL =
+      LIBC_NAMESPACE::cpp::numeric_limits<unsigned>::max();
+  constexpr unsigned MAX_POW2 = (MAX_VAL >> 1) + 1U;
+  EXPECT_EQ(LIBC_NAMESPACE::stdc_bit_ceil_ui(MAX_POW2), MAX_POW2);
+  EXPECT_EQ(LIBC_NAMESPACE::stdc_bit_ceil_ui(MAX_POW2 + 1U), 0U);
+  EXPECT_EQ(LIBC_NAMESPACE::stdc_bit_ceil_ui(MAX_VAL), 0U);
+}
