@@ -20,6 +20,9 @@
 namespace LIBC_NAMESPACE_DECL {
 
 LLVM_LIBC_FUNCTION(unsigned, stdc_bit_ceil_ui, (unsigned value)) {
+  constexpr unsigned MAX_REPRESENTABLE_POW2 = (~0U >> 1) + 1U;
+  if (value > MAX_REPRESENTABLE_POW2)
+    return 0;
   return cpp::bit_ceil(value);
 }
 
