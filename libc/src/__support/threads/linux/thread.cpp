@@ -14,6 +14,7 @@
 #include "src/__support/threads/thread.h"
 #include "config/app.h"
 #include "src/__support/CPP/atomic.h"
+#include "src/__support/CPP/new.h"
 #include "src/__support/CPP/optional.h"
 #include "src/__support/CPP/string_view.h"
 #include "src/__support/CPP/stringstream.h"
@@ -261,41 +262,42 @@ int Thread::run(ThreadStyle style, ThreadRunner runner, void *arg, void *stack,
       adjusted_stack_or_err.value() - INTERNAL_STACK_DATA_SIZE;
   adjusted_stack &= ~(uintptr_t(STACK_ALIGNMENT) - 1);
 
-  auto *start_args = reinterpret_cast<StartArgs *>(adjusted_stack);
+  auto *new_attrib =
+      new (reinterpret_cast<void *>(adjusted_stack + sizeof(StartArgs)))
+          ThreadAttributes();
+  new_attrib->style = style;
+  new_attrib->detach_state.store(
+      static_cast<uint32_t>(detached ? DetachState::DETACHED
+                                     : DetachState::JOINABLE),
+      cpp::MemoryOrder::RELAXED);
+  new_attrib->stack = stack;
+  new_attrib->stacksize = stacksize;
+  new_attrib->guardsize = guardsize;
+  new_attrib->owned_stack = owned_stack;
+  new_attrib->tls = tls.addr;
+  new_attrib->tls_size = tls.size;
 
-  attrib =
-      reinterpret_cast<ThreadAttributes *>(adjusted_stack + sizeof(StartArgs));
-  attrib->style = style;
-  attrib->detach_state =
-      uint32_t(detached ? DetachState::DETACHED : DetachState::JOINABLE);
-  attrib->stack = stack;
-  attrib->stacksize = stacksize;
-  attrib->guardsize = guardsize;
-  attrib->owned_stack = owned_stack;
-  attrib->tls = tls.addr;
-  attrib->tls_size = tls.size;
-  attrib->joiner = nullptr;
+  auto *clear_tid = new (reinterpret_cast<void *>(
+      adjusted_stack + sizeof(StartArgs) + sizeof(ThreadAttributes)))
+      Futex(static_cast<FutexWordType>(sched_params ? ClearTidState::WAITING
+                                                    : ClearTidState::RUNNING));
+  new_attrib->platform_data = clear_tid;
 
-  auto *clear_tid = reinterpret_cast<Futex *>(
-      adjusted_stack + sizeof(StartArgs) + sizeof(ThreadAttributes));
-  clear_tid->set(static_cast<FutexWordType>(
-      sched_params ? ClearTidState::WAITING : ClearTidState::RUNNING));
-  attrib->platform_data = clear_tid;
+  get_tcb(tls.tp)->attrib = new_attrib;
 
-  get_tcb(tls.tp)->attrib = attrib;
+  auto *start_args = new (reinterpret_cast<void *>(adjusted_stack))
+      StartArgs{new_attrib, runner, arg};
 
-  start_args->thread_attrib = attrib;
-  start_args->runner = runner;
-  start_args->arg = arg;
+  attrib = new_attrib;
 
   auto clone_result = linux_syscalls::clone(
       start_thread, reinterpret_cast<void *>(adjusted_stack),
-      CLONE_SYSCALL_FLAGS, start_args, &attrib->tid,
+      CLONE_SYSCALL_FLAGS, start_args, &new_attrib->tid,
       reinterpret_cast<void *>(tls.tp),
       reinterpret_cast<pid_t *>(&clear_tid->val));
 
   if (!clone_result.has_value()) {
-    cleanup_thread_resources(attrib);
+    cleanup_thread_resources(new_attrib);
     attrib = nullptr;
     return clone_result.error();
   }

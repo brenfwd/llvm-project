@@ -85,6 +85,7 @@ add_object_library(
     libc.hdr.sched_macros
     libc.hdr.sys_mman_macros
     libc.src.__support.CPP.atomic
+    libc.src.__support.CPP.new
     libc.src.__support.CPP.optional
     libc.src.__support.CPP.stringstream
     libc.src.__support.CPP.string_view
