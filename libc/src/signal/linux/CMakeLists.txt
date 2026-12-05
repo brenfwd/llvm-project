@@ -246,8 +246,13 @@ add_entrypoint_object(
   HDRS
     ../signal.h
   DEPENDS
-    .sigaction
+    .__restore
+    .signal_utils
     libc.hdr.signal_macros
+    libc.hdr.types.struct_sigaction
+    libc.src.__support.error_or
+    libc.src.__support.libc_errno
+    libc.src.errno.errno
 )
 
 add_entrypoint_object(
