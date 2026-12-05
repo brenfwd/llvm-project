@@ -16,8 +16,8 @@
 // %{a,A,e,E,f,F,g,G}, are not allowed and any code that does otherwise results
 // in undefined behaviour(including use of a '%%' conversion specifier); which
 // in this case is that the buffer string is simply populated with the format
-// string. The case of the input being nullptr should be handled in the calling
-// function (strfromf, strfromd, strfroml) itself.
+// string. Null-pointer boundary checks are handled in the calling entrypoints
+// (strfromf, strfromd, strfroml, strfromf128).
 
 #ifndef LLVM_LIBC_SRC_STDLIB_STRFROM_UTIL_H
 #define LLVM_LIBC_SRC_STDLIB_STRFROM_UTIL_H
@@ -25,7 +25,11 @@
 #include "hdr/types/size_t.h"
 #include "src/__support/CPP/limits.h"
 #include "src/__support/CPP/type_traits.h"
+#include "src/__support/FPUtil/FPBits.h"
+#include "src/__support/ctype_utils.h"
+#include "src/__support/libc_assert.h"
 #include "src/__support/libc_errno.h"
+#include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/printf_core/converter_atlas.h"
 #include "src/__support/printf_core/core_structs.h"
@@ -116,10 +120,14 @@ LIBC_INLINE int strfromfloat_convert(printf_core::Writer<overflow_mode> *writer,
 template <typename T>
 LIBC_INLINE int strfromfloat_impl(char *__restrict s, size_t n,
                                   const char *__restrict format, T fp) {
-  LIBC_ASSERT(s != nullptr);
+  // ISO C23 7.24.1.3 and 7.23.6.5 allow s to be null when n is zero. Pass a
+  // stack byte so Writer's buffer pointer stays non-null on zero-length writes.
+  LIBC_ASSERT(n == 0 || s != nullptr);
+  LIBC_ASSERT(format != nullptr);
 
-  printf_core::Writer writer =
-      printf_core::make_drop_overflow_writer(s, (n > 0 ? n - 1 : 0));
+  char empty_buf = '\0';
+  printf_core::Writer writer = printf_core::make_drop_overflow_writer(
+      n > 0 ? s : &empty_buf, (n > 0 ? n - 1 : 0));
   int result = strfromfloat_convert(&writer, format, fp);
   if (result < 0)
     return result;

@@ -128,6 +128,7 @@ add_entrypoint_object(
   DEPENDS
     .str_from_util
     libc.hdr.types.size_t
+    libc.src.__support.macros.null_check
 )
 
 add_entrypoint_object(
@@ -139,6 +140,7 @@ add_entrypoint_object(
   DEPENDS
     .str_from_util
     libc.hdr.types.size_t
+    libc.src.__support.macros.null_check
 )
 
 add_entrypoint_object(
@@ -150,6 +152,7 @@ add_entrypoint_object(
   DEPENDS
     .str_from_util
     libc.hdr.types.size_t
+    libc.src.__support.macros.null_check
 )
 
 add_entrypoint_object(
@@ -161,6 +164,7 @@ add_entrypoint_object(
   DEPENDS
     .str_from_util
     libc.hdr.types.size_t
+    libc.src.__support.macros.null_check
 )
 
 add_header_library(
@@ -171,7 +175,11 @@ add_header_library(
     libc.hdr.types.size_t
     libc.src.__support.CPP.limits
     libc.src.__support.CPP.type_traits
+    libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.ctype_utils
+    libc.src.__support.libc_assert
     libc.src.__support.libc_errno
+    libc.src.__support.macros.attributes
     libc.src.__support.macros.config
     libc.src.__support.printf_core.converter
     libc.src.__support.printf_core.core_structs
