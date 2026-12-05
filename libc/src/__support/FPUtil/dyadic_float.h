@@ -16,6 +16,9 @@
 
 #include "hdr/errno_macros.h"
 #include "hdr/fenv_macros.h"
+#include "hdr/types/size_t.h"
+#include "src/__support/CPP/bit.h"
+#include "src/__support/CPP/limits.h"
 #include "src/__support/CPP/type_traits.h"
 #include "src/__support/FPUtil/FEnvImpl.h"
 #include "src/__support/FPUtil/FPBits.h"
@@ -26,11 +29,27 @@
 #include "src/__support/macros/config.h"
 #include "src/__support/macros/optimization.h" // LIBC_UNLIKELY
 #include "src/__support/macros/properties/types.h"
-
-#include <stddef.h>
+#include "src/__support/sign.h"
 
 namespace LIBC_NAMESPACE_DECL {
 namespace fputil {
+
+// Helper for round-to-nearest-even when rshift > 0 and value is non-exact.
+template <size_t Bits>
+LIBC_INLINE constexpr int
+round_to_nearest_even_direction(const LIBC_NAMESPACE::UInt<Bits> &value,
+                                size_t rshift) {
+  if (rshift <= Bits && value.get_bit(rshift - 1)) {
+    // We round up, unless the value is an exact halfway case and
+    // the bit that will end up in the units place is 0, in which
+    // case tie-break-to-even says round down.
+    bool round_bit = rshift < Bits ? value.get_bit(rshift) : false;
+    return round_bit || (rshift > 1 && (value << (Bits - rshift + 1)) != 0)
+               ? +1
+               : -1;
+  }
+  return -1;
+}
 
 // Decide whether to round a UInt up, down or not at all at a given bit
 // position, based on the current rounding mode. The assumption is that the
@@ -57,27 +76,11 @@ rounding_direction(const LIBC_NAMESPACE::UInt<Bits> &value, size_t rshift,
     return 0; // exact
 
 #ifdef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
-  if (rshift > 0 && rshift <= Bits && value.get_bit(rshift - 1)) {
-    // We round up, unless the value is an exact halfway case and
-    // the bit that will end up in the units place is 0, in which
-    // case tie-break-to-even says round down.
-    bool round_bit = rshift < Bits ? value.get_bit(rshift) : 0;
-    return round_bit != 0 || (value << (Bits - rshift + 1)) != 0 ? +1 : -1;
-  } else {
-    return -1;
-  }
+  return round_to_nearest_even_direction(value, rshift);
 #else  // !LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
   switch (quick_get_round()) {
   case FE_TONEAREST:
-    if (rshift > 0 && rshift <= Bits && value.get_bit(rshift - 1)) {
-      // We round up, unless the value is an exact halfway case and
-      // the bit that will end up in the units place is 0, in which
-      // case tie-break-to-even says round down.
-      bool round_bit = rshift < Bits ? value.get_bit(rshift) : 0;
-      return round_bit != 0 || (value << (Bits - rshift + 1)) != 0 ? +1 : -1;
-    } else {
-      return -1;
-    }
+    return round_to_nearest_even_direction(value, rshift);
   case FE_TOWARDZERO:
     return -1;
   case FE_DOWNWARD:

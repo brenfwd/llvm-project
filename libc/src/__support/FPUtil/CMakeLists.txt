@@ -224,10 +224,16 @@ add_header_library(
     .rounding_mode
     libc.hdr.errno_macros
     libc.hdr.fenv_macros
+    libc.hdr.types.size_t
+    libc.src.__support.CPP.bit
+    libc.src.__support.CPP.limits
     libc.src.__support.CPP.type_traits
     libc.src.__support.big_int
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
     libc.src.__support.macros.optimization
     libc.src.__support.macros.properties.types
+    libc.src.__support.sign
 )
 
 add_header_library(
