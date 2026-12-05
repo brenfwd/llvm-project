@@ -116,6 +116,22 @@ add_libc_test(
     libc.include.llvm-libc-macros.stdckdint_macros
 )
 
+if(LIBC_COMPILER_HAS_FIXED_POINT)
+  add_libc_test(
+    stdfix_test
+    FULL_BUILD_ONLY
+    SUITE
+      libc-include-tests
+    SRCS
+      stdfix_test.cpp
+    DEPENDS
+      libc.include.stdfix
+      libc.src.__support.CPP.type_traits
+      libc.src.__support.macros.config
+      libc.src.stdfix.lkbits
+  )
+endif()
+
 add_libc_test(
   sched_test
   SUITE
