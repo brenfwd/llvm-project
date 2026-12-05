@@ -207,7 +207,16 @@ add_libc_test(
   SRCS
     signal_test.cpp
   DEPENDS
+    libc.hdr.errno_macros
+    libc.hdr.signal_macros
+    libc.hdr.types.size_t
+    libc.hdr.types.struct_sigaction
+    libc.src.__support.CPP.scope
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
     libc.src.signal.raise
+    libc.src.signal.sigaction
+    libc.src.signal.sigismember
     libc.src.signal.signal
     libc.test.UnitTest.ErrnoCheckingTest
     libc.test.UnitTest.ErrnoSetterMatcher
