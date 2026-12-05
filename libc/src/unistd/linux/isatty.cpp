@@ -16,17 +16,16 @@
 #include "hdr/sys_ioctl_macros.h" // For ioctl numbers.
 #include "src/__support/OSUtil/linux/syscall_wrappers/ioctl.h"
 #include "src/__support/common.h"
+#include "src/__support/error_or.h"
 #include "src/__support/libc_errno.h"
 #include "src/__support/macros/config.h"
+#include "src/termios/linux/kernel_termios.h"
 
 namespace LIBC_NAMESPACE_DECL {
 
 LLVM_LIBC_FUNCTION(int, isatty, (int fd)) {
-  constexpr int INIT_VAL = 0x1234abcd;
-  int line_d_val = INIT_VAL;
-  // This gets the line dicipline of the terminal. When called on something that
-  // isn't a terminal it doesn't change line_d_val and returns -1.
-  auto result = linux_syscalls::ioctl(fd, TIOCGETD, &line_d_val);
+  kernel_termios kt{};
+  auto result = linux_syscalls::ioctl(fd, TCGETS, &kt);
   if (result.has_value())
     return 1;
 
