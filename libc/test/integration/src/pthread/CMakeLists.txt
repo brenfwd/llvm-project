@@ -158,7 +158,9 @@ add_integration_test(
     pthread_tls_align_test.cpp
   DEPENDS
     libc.hdr.stdint_proxy
+    libc.hdr.types.size_t
     libc.include.pthread
+    libc.src.__support.macros.config
     libc.src.pthread.pthread_create
     libc.src.pthread.pthread_join
 )

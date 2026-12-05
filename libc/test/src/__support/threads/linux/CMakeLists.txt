@@ -37,3 +37,15 @@ add_libc_test(
     libc.hdr.types.struct_rlimit
     libc.src.__support.threads.stack_size
 )
+
+add_libc_test(
+  tls_layout_test
+  SUITE
+    libc-support-threads-tests
+  SRCS
+    tls_layout_test.cpp
+  DEPENDS
+    libc.hdr.stdint_proxy
+    libc.src.__support.macros.config
+    libc.src.__support.threads.linux.tcb
+)

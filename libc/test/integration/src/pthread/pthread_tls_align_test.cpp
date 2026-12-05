@@ -12,6 +12,8 @@
 //===----------------------------------------------------------------------===//
 
 #include "hdr/stdint_proxy.h"
+#include "hdr/types/size_t.h"
+#include "src/__support/macros/config.h"
 #include "src/pthread/pthread_create.h"
 #include "src/pthread/pthread_join.h"
 #include "test/IntegrationTest/test.h"
@@ -26,10 +28,18 @@ alignas(ALIGN1) static thread_local int aligned_var1 = 123;
 alignas(ALIGN2) static thread_local int aligned_var2 = 456;
 alignas(ALIGN3) static thread_local int aligned_bss_var;
 
+#if defined(__aarch64__) || defined(__riscv)
+constexpr size_t ALIGN4 = 262144;
+alignas(ALIGN4) static thread_local int aligned_overpage_var = 789;
+#endif
+
 struct ThreadTlsPointers {
   void *ptr1 = nullptr;
   void *ptr2 = nullptr;
   void *ptr3 = nullptr;
+#if defined(__aarch64__) || defined(__riscv)
+  void *ptr4 = nullptr;
+#endif
 };
 
 static void *thread_func(void *arg) {
@@ -57,6 +67,15 @@ static void *thread_func(void *arg) {
   ASSERT_EQ(aligned_var2, 101112);
   ASSERT_EQ(aligned_bss_var, 131415);
 
+#if defined(__aarch64__) || defined(__riscv)
+  ASSERT_EQ(reinterpret_cast<uintptr_t>(&aligned_overpage_var) % ALIGN4,
+            static_cast<uintptr_t>(0));
+  ASSERT_EQ(aligned_overpage_var, 789);
+  ptrs->ptr4 = &aligned_overpage_var;
+  aligned_overpage_var = 161718;
+  ASSERT_EQ(aligned_overpage_var, 161718);
+#endif
+
   return nullptr;
 }
 
@@ -70,6 +89,11 @@ TEST_MAIN() {
   ASSERT_EQ(aligned_var1, 123);
   ASSERT_EQ(aligned_var2, 456);
   ASSERT_EQ(aligned_bss_var, 0);
+#if defined(__aarch64__) || defined(__riscv)
+  ASSERT_EQ(reinterpret_cast<uintptr_t>(&aligned_overpage_var) % ALIGN4,
+            static_cast<uintptr_t>(0));
+  ASSERT_EQ(aligned_overpage_var, 789);
+#endif
 
   pthread_t th1;
   pthread_t th2;
@@ -104,6 +128,13 @@ TEST_MAIN() {
   ASSERT_EQ(aligned_var1, 123);
   ASSERT_EQ(aligned_var2, 456);
   ASSERT_EQ(aligned_bss_var, 0);
+
+#if defined(__aarch64__) || defined(__riscv)
+  ASSERT_NE(th1_ptrs.ptr4, static_cast<void *>(&aligned_overpage_var));
+  ASSERT_NE(th2_ptrs.ptr4, static_cast<void *>(&aligned_overpage_var));
+  ASSERT_NE(th1_ptrs.ptr4, th2_ptrs.ptr4);
+  ASSERT_EQ(aligned_overpage_var, 789);
+#endif
 
   return 0;
 }
