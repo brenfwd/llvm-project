@@ -28,10 +28,13 @@ add_header_library(
     character_converter.h
   DEPENDS
     libc.hdr.errno_macros
+    libc.hdr.stdint_proxy
     libc.hdr.types.char8_t
     libc.hdr.types.char32_t
     libc.hdr.types.size_t
+    libc.hdr.types.wchar_t
     libc.src.__support.common
+    libc.src.__support.CPP.bit
     libc.src.__support.CPP.type_traits
     libc.src.__support.error_or
     libc.src.__support.macros.config

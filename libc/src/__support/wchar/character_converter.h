@@ -15,14 +15,17 @@
 #define LLVM_LIBC_SRC___SUPPORT_CHARACTER_CONVERTER_H
 
 #include "hdr/errno_macros.h"
+#include "hdr/stdint_proxy.h"
 #include "hdr/types/char32_t.h"
 #include "hdr/types/char8_t.h"
 #include "hdr/types/size_t.h"
+#include "hdr/types/wchar_t.h"
 
 #include "src/__support/CPP/bit.h"
 #include "src/__support/CPP/type_traits.h"
 #include "src/__support/common.h"
 #include "src/__support/error_or.h"
+#include "src/__support/macros/config.h"
 #include "src/__support/macros/properties/types.h"
 #include "src/__support/math_extras.h"
 #include "src/__support/wchar/mbstate.h"
@@ -45,40 +48,45 @@ private:
   // Maximum value for utf-32 for a utf-8 sequence of a given length
   static constexpr char32_t MAX_VALUE_PER_UTF8_LEN[] = {0x7f, 0x7ff, 0xffff,
                                                         0x10ffff};
+  // Minimum value for utf-32 for a utf-8 sequence of a given length
+  static constexpr char32_t MIN_VALUE_PER_UTF8_LEN[] = {0, 0x80, 0x800,
+                                                        0x10000};
+  static constexpr char32_t SURROGATE_LOW = 0xd800;
+  static constexpr char32_t SURROGATE_HIGH = 0xdfff;
   static constexpr int MAX_UTF8_LENGTH = 4;
 
 public:
-  explicit LIBC_INLINE CharacterConverter(mbstate *state_ptr)
+  explicit LIBC_INLINE constexpr CharacterConverter(mbstate *state_ptr)
       : state(state_ptr) {}
 
-  LIBC_INLINE void clear() {
+  LIBC_INLINE constexpr void clear() {
     state->partial = 0;
     state->bytes_stored = 0;
     state->total_bytes = 0;
   }
-  LIBC_INLINE bool isFull() {
+  LIBC_INLINE constexpr bool isFull() {
     return state->bytes_stored == state->total_bytes && state->total_bytes != 0;
   }
-  LIBC_INLINE bool isEmpty() { return state->bytes_stored == 0; }
-  bool isValidState();
+  LIBC_INLINE constexpr bool isEmpty() { return state->bytes_stored == 0; }
+  constexpr bool isValidState();
 
-  template <typename CharType> size_t sizeAs();
+  template <typename CharType> constexpr size_t sizeAs();
 
-  int push(char8_t utf8_byte);
-  int push(char32_t utf32);
+  constexpr int push(char8_t utf8_byte);
+  constexpr int push(char32_t utf32);
 
-  ErrorOr<char8_t> pop_utf8();
-  ErrorOr<char32_t> pop_utf32();
+  constexpr ErrorOr<char8_t> pop_utf8();
+  constexpr ErrorOr<char32_t> pop_utf32();
 
 #if defined(LIBC_TYPES_WCHAR_T_IS_UTF32)
-  int push(wchar_t wchar);
-  ErrorOr<wchar_t> pop_wchar();
+  constexpr int push(wchar_t wchar);
+  constexpr ErrorOr<wchar_t> pop_wchar();
 #endif // LIBC_TYPES_WCHAR_T_IS_UTF32
 
-  template <typename CharType> ErrorOr<CharType> pop();
+  template <typename CharType> constexpr ErrorOr<CharType> pop();
 };
 
-LIBC_INLINE bool CharacterConverter::isValidState() {
+LIBC_INLINE constexpr bool CharacterConverter::isValidState() {
   if (state->total_bytes > MAX_UTF8_LENGTH)
     return false;
 
@@ -89,7 +97,8 @@ LIBC_INLINE bool CharacterConverter::isValidState() {
          state->partial <= max_utf32_value;
 }
 
-LIBC_INLINE int CharacterConverter::push(char8_t utf8_byte) {
+LIBC_INLINE constexpr int CharacterConverter::push(char8_t utf8_byte) {
+  const uint8_t raw_byte = static_cast<uint8_t>(utf8_byte);
   uint8_t num_ones = static_cast<uint8_t>(cpp::countl_one(utf8_byte));
   // Checking the first byte if first push
   if (isEmpty()) {
@@ -97,8 +106,10 @@ LIBC_INLINE int CharacterConverter::push(char8_t utf8_byte) {
     if (num_ones == 0) {
       state->total_bytes = 1;
     }
-    // UTF-8 char has 2 through 4 bytes total
-    else if (num_ones >= 2 && num_ones <= 4) {
+    // Well-formed UTF-8 lead bytes for 2- to 4-byte sequences are 0xC2..0xF4
+    // (RFC 3629 Section 4 / Unicode Table 3-7), all of which have 2 to 4
+    // leading ones.
+    else if (raw_byte >= 0xC2 && raw_byte <= 0xF4) {
       /* Since the format is 110xxxxx, 1110xxxx, and 11110xxx for 2, 3, and 4,
       we will make the base mask with 7 ones and right shift it as necessary. */
       constexpr size_t SIGNIFICANT_BITS = 7;
@@ -120,6 +131,23 @@ LIBC_INLINE int CharacterConverter::push(char8_t utf8_byte) {
   // Any subsequent push
   // Adding 6 more bits so need to left shift
   if (num_ones == 1 && !isFull()) {
+    if (state->bytes_stored == 1) {
+      // Reject invalid second bytes per RFC 3629 Section 4 (Unicode Table 3-7)
+      // using the masked lead-byte payload in state->partial:
+      //   0xE0 (partial == 0x00) followed by 0x80..0x9F: overlong 3-byte
+      //   0xED (partial == 0x0D) followed by 0xA0..0xBF: UTF-16 surrogates
+      //   0xF0 (partial == 0x00) followed by 0x80..0x8F: overlong 4-byte
+      //   0xF4 (partial == 0x04) followed by 0x90..0xBF: above U+10FFFF
+      if ((state->total_bytes == 3 && state->partial == 0 && raw_byte < 0xA0) ||
+          (state->total_bytes == 3 && state->partial == 0x0D &&
+           raw_byte >= 0xA0) ||
+          (state->total_bytes == 4 && state->partial == 0 && raw_byte < 0x90) ||
+          (state->total_bytes == 4 && state->partial == 0x04 &&
+           raw_byte >= 0x90)) {
+        clear();
+        return EILSEQ;
+      }
+    }
     char32_t byte = utf8_byte & MASK_ENCODED_BITS;
     state->partial = state->partial << ENCODED_BITS_PER_UTF8;
     state->partial |= byte;
@@ -132,10 +160,15 @@ LIBC_INLINE int CharacterConverter::push(char8_t utf8_byte) {
   return EILSEQ;
 }
 
-LIBC_INLINE int CharacterConverter::push(char32_t utf32) {
+LIBC_INLINE constexpr int CharacterConverter::push(char32_t utf32) {
   // we can't be partially through a conversion when pushing a utf32 value
   if (!isEmpty())
     return -1;
+
+  if (utf32 >= SURROGATE_LOW && utf32 <= SURROGATE_HIGH) {
+    clear();
+    return EILSEQ;
+  }
 
   state->partial = utf32;
 
@@ -154,25 +187,30 @@ LIBC_INLINE int CharacterConverter::push(char32_t utf32) {
   return EILSEQ;
 }
 
-LIBC_INLINE ErrorOr<char32_t> CharacterConverter::pop_utf32() {
+LIBC_INLINE constexpr ErrorOr<char32_t> CharacterConverter::pop_utf32() {
   // If pop is called too early, do not reset the state, use error to determine
   // whether enough bytes have been pushed
   if (!isFull())
     return Error(-1);
   char32_t utf32 = state->partial;
-  // reset if successful pop
+  const uint8_t len = state->total_bytes;
+  // Reset state once a complete sequence has been consumed, even if invalid.
   clear();
+  if (len > MAX_UTF8_LENGTH || utf32 < MIN_VALUE_PER_UTF8_LEN[len - 1] ||
+      utf32 > MAX_VALUE_PER_UTF8_LEN[len - 1] ||
+      (utf32 >= SURROGATE_LOW && utf32 <= SURROGATE_HIGH))
+    return Error(EILSEQ);
   return utf32;
 }
 
-LIBC_INLINE ErrorOr<char8_t> CharacterConverter::pop_utf8() {
+LIBC_INLINE constexpr ErrorOr<char8_t> CharacterConverter::pop_utf8() {
   if (isEmpty())
     return Error(-1);
 
   constexpr char8_t FIRST_BYTE_HEADERS[] = {0, 0xC0, 0xE0, 0xF0};
   constexpr char8_t CONTINUING_BYTE_HEADER = 0x80;
 
-  char32_t output;
+  char32_t output = 0;
 
   // Shift to get the next 6 bits from the utf32 encoding
   const size_t shift_amount = (state->bytes_stored - 1) * ENCODED_BITS_PER_UTF8;
@@ -197,40 +235,41 @@ LIBC_INLINE ErrorOr<char8_t> CharacterConverter::pop_utf8() {
   return static_cast<char8_t>(output);
 }
 
-template <> LIBC_INLINE ErrorOr<char8_t> CharacterConverter::pop() {
+template <> LIBC_INLINE constexpr ErrorOr<char8_t> CharacterConverter::pop() {
   return pop_utf8();
 }
 
-template <> LIBC_INLINE ErrorOr<char32_t> CharacterConverter::pop() {
+template <> LIBC_INLINE constexpr ErrorOr<char32_t> CharacterConverter::pop() {
   return pop_utf32();
 }
 
-template <> LIBC_INLINE size_t CharacterConverter::sizeAs<char8_t>() {
+template <> LIBC_INLINE constexpr size_t CharacterConverter::sizeAs<char8_t>() {
   return state->total_bytes;
 }
 
-template <> LIBC_INLINE size_t CharacterConverter::sizeAs<char32_t>() {
+template <>
+LIBC_INLINE constexpr size_t CharacterConverter::sizeAs<char32_t>() {
   return 1;
 }
 
 #if defined(LIBC_TYPES_WCHAR_T_IS_UTF32)
 
-LIBC_INLINE int CharacterConverter::push(wchar_t wchar) {
+LIBC_INLINE constexpr int CharacterConverter::push(wchar_t wchar) {
   return push(static_cast<char32_t>(wchar));
 }
 
-LIBC_INLINE ErrorOr<wchar_t> CharacterConverter::pop_wchar() {
+LIBC_INLINE constexpr ErrorOr<wchar_t> CharacterConverter::pop_wchar() {
   ErrorOr<char32_t> Result = pop_utf32();
   if (!Result)
     return Error(Result.error());
   return static_cast<wchar_t>(*Result);
 }
 
-template <> LIBC_INLINE ErrorOr<wchar_t> CharacterConverter::pop() {
+template <> LIBC_INLINE constexpr ErrorOr<wchar_t> CharacterConverter::pop() {
   return pop_wchar();
 }
 
-template <> LIBC_INLINE size_t CharacterConverter::sizeAs<wchar_t>() {
+template <> LIBC_INLINE constexpr size_t CharacterConverter::sizeAs<wchar_t>() {
   return sizeAs<char32_t>();
 }
 

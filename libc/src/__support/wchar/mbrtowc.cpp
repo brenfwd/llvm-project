@@ -48,6 +48,8 @@ ErrorOr<size_t> mbrtowc(wchar_t *__restrict pwc, const char *__restrict src_ptr,
       return 0;
     return i;
   }
+  if (wc.error() == EILSEQ)
+    return Error(EILSEQ);
   // Incomplete but potentially valid
   return -2;
 }
