@@ -15,6 +15,7 @@
 
 #include "hdr/types/wchar_t.h"
 #include "src/__support/common.h"
+#include "src/__support/macros/config.h"
 #include "src/__support/macros/null_check.h"
 #include "src/wchar/wchar_utils.h"
 
@@ -26,9 +27,9 @@ LLVM_LIBC_FUNCTION(const wchar_t *, wcspbrk,
   LIBC_CRASH_ON_NULLPTR(breakset);
 
   // currently O(n * m), can be further optimized to O(n + m) with a hash set
-  for (int src_idx = 0; src[src_idx] != 0; src_idx++)
-    if (internal::wcschr(breakset, src[src_idx]))
-      return src + src_idx;
+  for (; *src != L'\0'; ++src)
+    if (internal::wcschr(breakset, *src))
+      return src;
 
   return nullptr;
 }

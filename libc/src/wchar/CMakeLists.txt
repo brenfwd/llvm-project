@@ -347,8 +347,9 @@ add_entrypoint_object(
   HDRS
     wcspbrk.h
   DEPENDS
-    libc.hdr.wchar_macros
+    libc.hdr.types.wchar_t
     libc.src.__support.macros.null_check
+    libc.src.wchar.wchar_utils
 )
 
 add_entrypoint_object(
