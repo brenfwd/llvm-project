@@ -210,3 +210,37 @@ TEST_F(LlvmLibcStrToFTest, NaNWithParenthesesValidSequenceInvalidNumberTests) {
       "NaN(1234567890qwertyuiopasdfghjklzxcvbnmQWERTYUIOPASDFGHJKLZXCVBNM_)",
       68, 0x7fc00000);
 }
+
+TEST_F(LlvmLibcStrToFTest, ZeroWithOutOfRangeExponent) {
+  char *str_end = nullptr;
+
+  const char *in1 = "0e9999999999";
+  EXPECT_FP_EQ(0x0.0p+0f, LIBC_NAMESPACE::strtof(in1, &str_end));
+  EXPECT_EQ(str_end - in1, ptrdiff_t(12));
+  ASSERT_ERRNO_EQ(0);
+
+  const char *in2 = "-0e-9999999999";
+  EXPECT_FP_EQ(-0x0.0p+0f, LIBC_NAMESPACE::strtof(in2, &str_end));
+  EXPECT_EQ(str_end - in2, ptrdiff_t(14));
+  ASSERT_ERRNO_EQ(0);
+
+  const char *in3 = "0x0p9999999999";
+  EXPECT_FP_EQ(0x0.0p+0f, LIBC_NAMESPACE::strtof(in3, &str_end));
+  EXPECT_EQ(str_end - in3, ptrdiff_t(14));
+  ASSERT_ERRNO_EQ(0);
+
+  const char *in4 = "-0x0p-9999999999";
+  EXPECT_FP_EQ(-0x0.0p+0f, LIBC_NAMESPACE::strtof(in4, &str_end));
+  EXPECT_EQ(str_end - in4, ptrdiff_t(16));
+  ASSERT_ERRNO_EQ(0);
+
+  const char *in5 = "0.000e9999999999";
+  EXPECT_FP_EQ(0x0.0p+0f, LIBC_NAMESPACE::strtof(in5, &str_end));
+  EXPECT_EQ(str_end - in5, ptrdiff_t(16));
+  ASSERT_ERRNO_EQ(0);
+
+  const char *in6 = "0x0.000p9999999999";
+  EXPECT_FP_EQ(0x0.0p+0f, LIBC_NAMESPACE::strtof(in6, &str_end));
+  EXPECT_EQ(str_end - in6, ptrdiff_t(18));
+  ASSERT_ERRNO_EQ(0);
+}

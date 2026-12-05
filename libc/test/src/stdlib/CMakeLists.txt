@@ -139,7 +139,7 @@ add_libc_test(
     .strtol_test_support
 )
 
-add_libc_test(
+add_fp_unittest(
   strtold_test
   SUITE
     libc-stdlib-tests
