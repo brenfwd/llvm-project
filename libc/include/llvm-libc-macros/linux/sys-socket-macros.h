@@ -177,21 +177,40 @@
 #define MSG_FASTOPEN 0x20000000
 #define MSG_CMSG_CLOEXEC 0x40000000
 
-#define CMSG_ALIGN(len) (((len) + sizeof(size_t) - 1) & ~(sizeof(size_t) - 1))
-#define CMSG_LEN(len) (sizeof(struct cmsghdr) + (len))
-#define CMSG_SPACE(len) (sizeof(struct cmsghdr) + CMSG_ALIGN(len))
+#define CMSG_ALIGN(__len)                                                      \
+  (((__SIZE_TYPE__)(__len) + sizeof(__SIZE_TYPE__) - 1) &                      \
+   ~(sizeof(__SIZE_TYPE__) - 1))
+#define CMSG_LEN(__len) (sizeof(struct cmsghdr) + (__len))
+#define CMSG_SPACE(__len) (sizeof(struct cmsghdr) + CMSG_ALIGN(__len))
 
-#define CMSG_FIRSTHDR(msg)                                                     \
-  ((msg)->msg_controllen >= sizeof(struct cmsghdr)                             \
-       ? (struct cmsghdr *)(msg)->msg_control                                  \
-       : 0)
-#define __CMSG_NXTHDR_CANDIDATE(cmsg)                                          \
-  ((struct cmsghdr *)((unsigned char *)(cmsg) + CMSG_ALIGN((cmsg)->cmsg_len)))
-#define CMSG_NXTHDR(msg, cmsg)                                                 \
-  ((char *)(__CMSG_NXTHDR_CANDIDATE(cmsg) + 1) <=                              \
-           ((char *)((msg)->msg_control) + (msg)->msg_controllen)              \
-       ? __CMSG_NXTHDR_CANDIDATE(cmsg)                                         \
-       : 0)
-#define CMSG_DATA(cmsg) ((unsigned char *)((struct cmsghdr *)(cmsg) + 1))
+#define CMSG_FIRSTHDR(__msg)                                                   \
+  ((__SIZE_TYPE__)(__msg)->msg_controllen >= sizeof(struct cmsghdr)            \
+       ? (struct cmsghdr *)(__msg)->msg_control                                \
+       : (struct cmsghdr *)0)
+
+#define __CMSG_PTR(__cmsg) ((struct cmsghdr *)(__cmsg))
+#define __CMSG_END(__msg)                                                      \
+  ((unsigned char *)(__msg)->msg_control + (__msg)->msg_controllen)
+#define __CMSG_REM(__msg, __cmsg)                                              \
+  ((__SIZE_TYPE__)(__CMSG_END(__msg) - (unsigned char *)__CMSG_PTR(__cmsg)))
+#define __CMSG_STEP(__cmsg) CMSG_ALIGN(__CMSG_PTR(__cmsg)->cmsg_len)
+#define __CMSG_HAS_ROOM(__msg, __cmsg)                                         \
+  ((unsigned char *)(__msg)->msg_control != (unsigned char *)0 &&              \
+   (unsigned char *)__CMSG_PTR(__cmsg) >=                                      \
+       (unsigned char *)(__msg)->msg_control &&                                \
+   (unsigned char *)__CMSG_PTR(__cmsg) < __CMSG_END(__msg) &&                  \
+   __CMSG_REM(__msg, __cmsg) >= sizeof(struct cmsghdr) &&                      \
+   (__SIZE_TYPE__)__CMSG_PTR(__cmsg)->cmsg_len >= sizeof(struct cmsghdr) &&    \
+   __CMSG_STEP(__cmsg) >= (__SIZE_TYPE__)__CMSG_PTR(__cmsg)->cmsg_len &&       \
+   __CMSG_STEP(__cmsg) <= __CMSG_REM(__msg, __cmsg) - sizeof(struct cmsghdr))
+
+#define CMSG_NXTHDR(__msg, __cmsg)                                             \
+  (__CMSG_PTR(__cmsg) == (struct cmsghdr *)0                                   \
+       ? CMSG_FIRSTHDR(__msg)                                                  \
+       : (__CMSG_HAS_ROOM(__msg, __cmsg)                                       \
+              ? (struct cmsghdr *)((unsigned char *)__CMSG_PTR(__cmsg) +       \
+                                   __CMSG_STEP(__cmsg))                        \
+              : (struct cmsghdr *)0))
+#define CMSG_DATA(__cmsg) ((unsigned char *)(__CMSG_PTR(__cmsg) + 1))
 
 #endif // LLVM_LIBC_MACROS_LINUX_SYS_SOCKET_MACROS_H
