@@ -1,9 +1,14 @@
-//===-- Unittests for signal ----------------------------------------------===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
+//===----------------------------------------------------------------------===//
+///
+/// \file
+/// Unittests for signal.
+///
 //===----------------------------------------------------------------------===//
 
 #include "hdr/signal_macros.h"
@@ -27,7 +32,7 @@ TEST(LlvmLibcSignalTest, Invalid) {
 
 static int sum;
 TEST(LlvmLibcSignalTest, Basic) {
-  // In case test get run multiple times.
+  // In case test gets run multiple times.
   sum = 0;
   ASSERT_NE(LIBC_NAMESPACE::signal(
                 SIGUSR1, +[](int) { sum++; }),
