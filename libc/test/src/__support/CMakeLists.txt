@@ -302,7 +302,9 @@ add_libc_test(
   SRCS
     char_vector_test.cpp
   DEPENDS
+    libc.hdr.types.size_t
     libc.src.__support.char_vector
+    libc.src.__support.macros.config
 )
 
 add_libc_test(
