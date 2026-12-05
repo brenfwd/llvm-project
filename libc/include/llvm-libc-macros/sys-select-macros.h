@@ -19,22 +19,24 @@
 #define __FD_SET_WORD_SIZE (sizeof(__FD_SET_WORD_TYPE) * 8)
 #define __FD_SET_ARRAYSIZE (FD_SETSIZE / __FD_SET_WORD_SIZE)
 
-#define FD_ZERO(set)                                                           \
+#define FD_ZERO(__s)                                                           \
   do {                                                                         \
-    unsigned i;                                                                \
-    for (i = 0; i < __FD_SET_ARRAYSIZE; ++i)                                   \
-      (set)->__set[i] = 0;                                                     \
+    unsigned __i;                                                              \
+    for (__i = 0; __i < __FD_SET_ARRAYSIZE; ++__i)                             \
+      (__s)->__set[__i] = 0;                                                   \
   } while (0)
 
-#define __FD_WORD(fd) ((fd) / __FD_SET_WORD_SIZE)
-#define __FD_MASK(fd)                                                          \
-  ((__FD_SET_WORD_TYPE)1) << ((__FD_SET_WORD_TYPE)((fd) % __FD_SET_WORD_SIZE))
+#define __FD_WORD(__fd) ((__fd) / __FD_SET_WORD_SIZE)
+#define __FD_MASK(__fd)                                                        \
+  ((__FD_SET_WORD_TYPE)1 << ((__FD_SET_WORD_TYPE)((__fd) % __FD_SET_WORD_SIZE)))
 
-#define FD_CLR(fd, set) (void)((set)->__set[__FD_WORD(fd)] &= ~__FD_MASK(fd))
+#define FD_CLR(__fd, __s)                                                      \
+  (void)((__s)->__set[__FD_WORD(__fd)] &= ~__FD_MASK(__fd))
 
-#define FD_SET(fd, set) (void)((set)->__set[__FD_WORD(fd)] |= __FD_MASK(fd))
+#define FD_SET(__fd, __s)                                                      \
+  (void)((__s)->__set[__FD_WORD(__fd)] |= __FD_MASK(__fd))
 
-#define FD_ISSET(fd, set)                                                      \
-  (int)(((set)->__set[__FD_WORD(fd)] & __FD_MASK(fd)) != 0)
+#define FD_ISSET(__fd, __s)                                                    \
+  (int)(((__s)->__set[__FD_WORD(__fd)] & __FD_MASK(__fd)) != 0)
 
 #endif // LLVM_LIBC_MACROS_SYS_SELECT_MACROS_H
