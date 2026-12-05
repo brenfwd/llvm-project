@@ -16,8 +16,13 @@
 
 #include "hdr/errno_macros.h"    // For EINTR
 #include "hdr/fcntl_macros.h"    // For open flags
+#include "hdr/stdint_proxy.h"
 #include "hdr/sys_auxv_macros.h" // For AT_ macros
 #include "hdr/sys_mman_macros.h" // For mmap flags
+#include "hdr/types/size_t.h"
+#include "hdr/types/ssize_t.h"
+#include "src/__support/CPP/atomic.h"
+#include "src/__support/CPP/optional.h"
 #include "src/__support/OSUtil/linux/syscall_wrappers/close.h"
 #include "src/__support/OSUtil/linux/syscall_wrappers/mmap.h"
 #include "src/__support/OSUtil/linux/syscall_wrappers/munmap.h"
@@ -25,9 +30,10 @@
 #include "src/__support/OSUtil/linux/syscall_wrappers/prctl.h"
 #include "src/__support/OSUtil/linux/syscall_wrappers/read.h"
 #include "src/__support/common.h"
+#include "src/__support/error_or.h"
+#include "src/__support/macros/optimization.h"
 #include "src/__support/threads/callonce.h"
 
-#include <linux/param.h> // For EXEC_PAGESIZE
 #include <linux/prctl.h> // For prctl
 
 namespace LIBC_NAMESPACE_DECL {
@@ -40,16 +46,17 @@ struct Entry {
 
 class Vector {
   LIBC_INLINE_VAR static constexpr Entry END = {AT_NULL, AT_NULL};
-  LIBC_INLINE_VAR static const Entry *entries = &END;
+  LIBC_INLINE_VAR static cpp::Atomic<const Entry *> entries{&END};
   LIBC_INLINE_VAR static CallOnceFlag init_flag = callonce_impl::NOT_CALLED;
   LIBC_INLINE_VAR constexpr static size_t FALLBACK_AUXV_ENTRIES = 64;
 
   LIBC_INLINE static void fallback_initialize_unsync();
   LIBC_INLINE static const Entry *get_entries() {
-    if (LIBC_LIKELY(entries != &END))
-      return entries;
+    const Entry *cur = entries.load(cpp::MemoryOrder::ACQUIRE);
+    if (LIBC_LIKELY(cur != &END))
+      return cur;
     callonce(&init_flag, fallback_initialize_unsync);
-    return entries;
+    return entries.load(cpp::MemoryOrder::ACQUIRE);
   }
 
 public:
@@ -80,7 +87,7 @@ public:
 // This function is intended to be called once inside crt0.
 LIBC_INLINE void Vector::initialize_unsafe(const Entry *auxv) {
   init_flag = callonce_impl::FINISH;
-  entries = auxv;
+  entries.store(auxv, cpp::MemoryOrder::RELEASE);
 }
 
 // When CRT0 does not setup the global array, this function is called.
@@ -114,7 +121,7 @@ LIBC_INLINE void Vector::fallback_initialize_unsync() {
       PR_GET_AUXV, reinterpret_cast<unsigned long>(vector), avaiable_size, 0,
       0);
   if (prctl_ret) {
-    entries = vector;
+    entries.store(vector, cpp::MemoryOrder::RELEASE);
     return;
   }
 #endif
@@ -147,7 +154,7 @@ LIBC_INLINE void Vector::fallback_initialize_unsync() {
     linux_syscalls::munmap(vector, AUXV_MMAP_SIZE);
     return;
   }
-  entries = vector;
+  entries.store(vector, cpp::MemoryOrder::RELEASE);
 }
 
 LIBC_INLINE cpp::optional<unsigned long> get(unsigned long type) {

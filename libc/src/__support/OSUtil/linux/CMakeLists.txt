@@ -28,8 +28,11 @@ add_header_library(
   DEPENDS
     libc.hdr.errno_macros
     libc.hdr.fcntl_macros
+    libc.hdr.stdint_proxy
     libc.hdr.sys_auxv_macros
     libc.hdr.sys_mman_macros
+    libc.hdr.types.size_t
+    libc.hdr.types.ssize_t
     libc.src.__support.OSUtil.linux.syscall_wrappers.close
     libc.src.__support.OSUtil.linux.syscall_wrappers.mmap
     libc.src.__support.OSUtil.linux.syscall_wrappers.munmap
@@ -37,6 +40,9 @@ add_header_library(
     libc.src.__support.OSUtil.linux.syscall_wrappers.prctl
     libc.src.__support.OSUtil.linux.syscall_wrappers.read
     libc.src.__support.common
+    libc.src.__support.error_or
+    libc.src.__support.macros.optimization
+    libc.src.__support.CPP.atomic
     libc.src.__support.CPP.optional
     libc.src.__support.threads.callonce
 )
