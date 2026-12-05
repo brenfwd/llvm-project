@@ -64,6 +64,15 @@ if(LIBC_TARGET_OS_IS_LINUX)
       libc.include.llvm-libc-types.suseconds_t
       libc.include.llvm-libc-types.time_t
   )
+  add_libc_test(
+    sys_socket_macros_test
+    SUITE
+      libc-include-tests
+    SRCS
+      sys_socket_macros_test.cpp
+    DEPENDS
+      libc.include.llvm-libc-macros.sys_socket_macros
+  )
 endif()
 
 add_libc_test(
