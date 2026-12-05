@@ -21,8 +21,6 @@
 using LIBC_NAMESPACE::CharVector;
 using LIBC_NAMESPACE::cpp::string;
 
-namespace LIBC_NAMESPACE_DECL {
-
 TEST(LlvmLibcQueueTest, SList) {
   struct Entry {
     char c;
@@ -33,7 +31,7 @@ TEST(LlvmLibcQueueTest, SList) {
 
   Head head = SLIST_HEAD_INITIALIZER(head);
 
-  struct Contains : public testing::Matcher<Head> {
+  struct Contains : public LIBC_NAMESPACE::testing::Matcher<Head> {
     string s;
     Contains(string s) : s(s) {}
     bool match(Head head) {
@@ -100,7 +98,7 @@ TEST(LlvmLibcQueueTest, STailQ) {
 
   Head head = STAILQ_HEAD_INITIALIZER(head);
 
-  struct Contains : public testing::Matcher<Head> {
+  struct Contains : public LIBC_NAMESPACE::testing::Matcher<Head> {
     string s;
     Contains(string s) : s(s) {}
     bool match(Head head) {
@@ -171,4 +169,72 @@ TEST(LlvmLibcQueueTest, STailQ) {
   ASSERT_TRUE(STAILQ_EMPTY(&head));
 }
 
-} // namespace LIBC_NAMESPACE_DECL
+TEST(LlvmLibcQueueTest, MacroLocalShadowing) {
+  struct SEntry {
+    int val;
+    SLIST_ENTRY(SEntry) link;
+  };
+  SLIST_HEAD(SHead, SEntry);
+  SHead s_init = SLIST_HEAD_INITIALIZER(s_init);
+  SEntry s1 = {1, {nullptr}};
+  SEntry s2 = {2, {nullptr}};
+  SEntry s3 = {3, {nullptr}};
+  SEntry s4 = {4, {nullptr}};
+  SLIST_INSERT_HEAD(&s_init, &s3, link);
+  SLIST_INSERT_HEAD(&s_init, &s2, link);
+  SLIST_INSERT_HEAD(&s_init, &s1, link);
+  {
+    SEntry *cur = &s2;
+    SLIST_REMOVE(&s_init, cur, SEntry, link);
+    EXPECT_EQ(cur, &s2);
+    EXPECT_EQ(SLIST_NEXT(&s1, link), &s3);
+  }
+  {
+    SHead first = s_init;
+    SHead last = SLIST_HEAD_INITIALIZER(last);
+    SLIST_INSERT_HEAD(&last, &s4, link);
+    SLIST_SWAP(&first, &last, SEntry);
+    EXPECT_EQ(SLIST_FIRST(&first), &s4);
+    EXPECT_EQ(SLIST_FIRST(&last), &s1);
+
+    struct SHolder {
+      SHead head;
+    };
+    SHolder h1 = {first};
+    SHolder h2 = {last};
+    SHolder *cur = &h1;
+    SLIST_CONCAT(&cur->head, &h2.head, SEntry, link);
+    EXPECT_EQ(cur, &h1);
+    EXPECT_EQ(SLIST_FIRST(&h2.head), nullptr);
+    EXPECT_EQ(SLIST_NEXT(&s4, link), &s1);
+  }
+
+  struct QEntry {
+    int val;
+    STAILQ_ENTRY(QEntry) link;
+  };
+  STAILQ_HEAD(QHead, QEntry);
+  QHead first = STAILQ_HEAD_INITIALIZER(first);
+  QEntry q1 = {1, {nullptr}};
+  QEntry q2 = {2, {nullptr}};
+  QEntry q3 = {3, {nullptr}};
+  QEntry q4 = {4, {nullptr}};
+  STAILQ_INSERT_TAIL(&first, &q1, link);
+  STAILQ_INSERT_TAIL(&first, &q2, link);
+  STAILQ_INSERT_TAIL(&first, &q3, link);
+  {
+    QEntry *cur = &q2;
+    STAILQ_REMOVE(&first, cur, QEntry, link);
+    EXPECT_EQ(cur, &q2);
+    EXPECT_EQ(STAILQ_NEXT(&q1, link), &q3);
+    EXPECT_EQ(STAILQ_LAST(&first, QEntry, link), &q3);
+  }
+  QHead last = STAILQ_HEAD_INITIALIZER(last);
+  STAILQ_INSERT_TAIL(&last, &q4, link);
+  STAILQ_SWAP(&first, &last, QEntry);
+  EXPECT_EQ(STAILQ_FIRST(&first), &q4);
+  EXPECT_EQ(STAILQ_LAST(&first, QEntry, link), &q4);
+  EXPECT_EQ(STAILQ_FIRST(&last), &q1);
+  EXPECT_EQ(STAILQ_LAST(&last, QEntry, link), &q3);
+}
+
