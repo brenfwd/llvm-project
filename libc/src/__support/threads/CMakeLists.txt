@@ -209,15 +209,23 @@ if(TARGET libc.src.__support.threads.futex_utils)
       .mutex
       .mutex_common
       .raw_mutex
+      libc.hdr.errno_macros
       libc.hdr.stdint_proxy
-      libc.src.__support.CPP.expected
+      libc.hdr.types.size_t
+      libc.src.__support.CPP.atomic
       libc.src.__support.CPP.limits
       libc.src.__support.CPP.mutex
       libc.src.__support.CPP.new
-      libc.src.__support.threads.sleep
-      libc.src.__support.time.monotonicity
-      libc.src.__support.time.abs_timeout
+      libc.src.__support.CPP.optional
+      libc.src.__support.error_or
+      libc.src.__support.libc_assert
+      libc.src.__support.macros.attributes
+      libc.src.__support.macros.config
+      libc.src.__support.macros.optimization
       libc.src.__support.threads.identifier
+      libc.src.__support.threads.sleep
+      libc.src.__support.time.abs_timeout
+      libc.src.__support.time.monotonicity
   )
 endif()
 

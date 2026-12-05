@@ -14,13 +14,22 @@
 #ifndef LLVM_LIBC_SRC___SUPPORT_THREADS_CNDVAR_H
 #define LLVM_LIBC_SRC___SUPPORT_THREADS_CNDVAR_H
 
+#include "hdr/errno_macros.h"
 #include "hdr/stdint_proxy.h"
+#include "hdr/types/size_t.h"
+#include "src/__support/CPP/atomic.h"
 #include "src/__support/CPP/limits.h"
 #include "src/__support/CPP/mutex.h"
 #include "src/__support/CPP/new.h"
+#include "src/__support/CPP/optional.h"
+#include "src/__support/error_or.h"
+#include "src/__support/libc_assert.h"
+#include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
+#include "src/__support/macros/optimization.h"
 #include "src/__support/threads/futex_utils.h"
 #include "src/__support/threads/mutex.h"
+#include "src/__support/threads/mutex_common.h"
 #include "src/__support/threads/raw_mutex.h"
 #include "src/__support/threads/sleep.h"
 #include "src/__support/time/abs_timeout.h"
@@ -35,6 +44,14 @@ enum class CndVarResult {
   Success,
   MutexError,
   Timeout,
+};
+
+struct DefaultCndVarRequeuePolicy {
+  LIBC_INLINE static ErrorOr<int>
+  requeue_to(Futex &from, Futex &to, cpp::optional<FutexWordType> oldval,
+             int wake_limit, int requeue_limit, bool is_shared) {
+    return from.requeue_to(to, oldval, wake_limit, requeue_limit, is_shared);
+  }
 };
 
 class CndVar {
@@ -256,6 +273,7 @@ public:
   LIBC_INLINE bool default_clock_is_realtime() const { return is_realtime; }
 
   // TODO: register callback for pthread cancellation
+  template <typename RequeuePolicy = DefaultCndVarRequeuePolicy>
   LIBC_INLINE CndVarResult wait(Mutex *mutex,
                                 cpp::optional<Timeout> timeout = cpp::nullopt) {
 #ifdef LIBC_COPT_TIMEOUT_ENSURE_MONOTONICITY
@@ -335,13 +353,14 @@ public:
       // barrier
       if (prev == RawMutex::IN_CONTENTION) {
         if (mutex_result == MutexError::NONE && mutex->can_be_requeued()) {
-          ErrorOr<int> res = next_barrier_futex.requeue_to(
-              mutex_futex, cpp::nullopt, /*wake_limit=*/0,
-              /*requeue_limit=*/1,
-              /*is_shared=*/false);
-          if (!res.has_value()) // cannot requeue on this system
+          ErrorOr<int> res = RequeuePolicy::requeue_to(
+              next_barrier_futex, mutex_futex, cpp::nullopt, /*wake_limit=*/0,
+              /*requeue_limit=*/1, /*is_shared=*/false);
+          if (!res.has_value()) {
+            // cannot requeue on this system
             next_waiter->barrier.wake(/*is_shared=*/false);
-          else if (res.value() > 0) {
+          } else {
+            // FUTEX_REQUEUE with wake_limit=0 can return 0 after requeuing.
             next_waiter->state.store(Requeued, cpp::MemoryOrder::RELAXED);
             mutex->get_raw_futex().store(RawMutex::IN_CONTENTION);
           }
