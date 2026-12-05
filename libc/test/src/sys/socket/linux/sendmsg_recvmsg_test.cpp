@@ -11,9 +11,16 @@
 ///
 //===----------------------------------------------------------------------===//
 
+#include "hdr/errno_macros.h"
 #include "hdr/fcntl_macros.h"
 #include "hdr/sys_socket_macros.h"
+#include "hdr/types/size_t.h"
+#include "hdr/types/socklen_t.h"
+#include "hdr/types/ssize_t.h"
 #include "hdr/types/struct_cmsghdr.h"
+#include "hdr/types/struct_iovec.h"
+#include "hdr/types/struct_msghdr.h"
+#include "src/__support/CPP/limits.h"
 #include "src/fcntl/fcntl.h"
 #include "src/string/memcpy.h"
 #include "src/string/memset.h"
@@ -126,6 +133,39 @@ TEST_F(LlvmLibcSendMsgRecvMsgTest, CmsgDetails) {
 #ifdef LIBC_FULL_BUILD
   cmsg2->cmsg_len = sizeof(struct cmsghdr) + 1;
   ASSERT_EQ(CMSG_NXTHDR(&msg, cmsg), cmsg2);
+#endif
+}
+
+TEST_F(LlvmLibcSendMsgRecvMsgTest, CmsgNxthdrZeroLen) {
+  alignas(struct cmsghdr) char buf[2 * CMSG_SPACE(sizeof(int))] = {};
+
+  struct msghdr msg = {};
+  msg.msg_control = buf;
+  msg.msg_controllen = sizeof(buf);
+
+  struct cmsghdr *cmsg = CMSG_FIRSTHDR(&msg);
+  ASSERT_EQ(cmsg, reinterpret_cast<struct cmsghdr *>(buf));
+  ASSERT_EQ(cmsg->cmsg_len, static_cast<size_t>(0));
+  EXPECT_EQ(CMSG_NXTHDR(&msg, cmsg), nullptr);
+
+  cmsg->cmsg_len = sizeof(struct cmsghdr) - 1;
+  EXPECT_EQ(CMSG_NXTHDR(&msg, cmsg), nullptr);
+
+  cmsg->cmsg_len = sizeof(struct cmsghdr);
+  EXPECT_EQ(CMSG_NXTHDR(&msg, cmsg), cmsg + 1);
+
+#ifdef LIBC_FULL_BUILD
+  EXPECT_EQ(CMSG_NXTHDR(&msg, nullptr), CMSG_FIRSTHDR(&msg));
+  EXPECT_EQ(CMSG_NXTHDR(&msg, 0), CMSG_FIRSTHDR(&msg));
+
+  constexpr size_t MAX_SIZE =
+      LIBC_NAMESPACE::cpp::numeric_limits<size_t>::max();
+  cmsg->cmsg_len = MAX_SIZE;
+  EXPECT_EQ(CMSG_NXTHDR(&msg, cmsg), nullptr);
+  cmsg->cmsg_len = MAX_SIZE - sizeof(size_t) + 1;
+  EXPECT_EQ(CMSG_NXTHDR(&msg, cmsg), nullptr);
+  cmsg->cmsg_len = MAX_SIZE - sizeof(struct cmsghdr) + 1;
+  EXPECT_EQ(CMSG_NXTHDR(&msg, cmsg), nullptr);
 #endif
 }
 

@@ -64,6 +64,25 @@ if(LIBC_TARGET_OS_IS_LINUX)
       libc.include.llvm-libc-types.suseconds_t
       libc.include.llvm-libc-types.time_t
   )
+  add_libc_test(
+    sys_socket_macros_c_test
+    C_TEST
+    SUITE
+      libc-include-tests
+    SRCS
+      sys_socket_macros_test.c
+    COMPILE_OPTIONS
+      -Wall
+      -Werror
+    DEPENDS
+      libc.include.llvm-libc-macros.sys_socket_macros
+      libc.include.llvm-libc-types.size_t
+      libc.include.llvm-libc-types.socklen_t
+      libc.include.llvm-libc-types.struct_cmsghdr
+      libc.include.llvm-libc-types.struct_iovec
+      libc.include.llvm-libc-types.struct_msghdr
+      libc.include.llvm_libc_common_h
+  )
 endif()
 
 add_libc_test(

@@ -260,9 +260,16 @@ add_libc_test(
   SRCS
     sendmsg_recvmsg_test.cpp
   DEPENDS
+    libc.hdr.errno_macros
     libc.hdr.fcntl_macros
     libc.hdr.sys_socket_macros
+    libc.hdr.types.size_t
+    libc.hdr.types.socklen_t
+    libc.hdr.types.ssize_t
     libc.hdr.types.struct_cmsghdr
+    libc.hdr.types.struct_iovec
+    libc.hdr.types.struct_msghdr
+    libc.src.__support.CPP.limits
     libc.src.fcntl.fcntl
     libc.src.string.memcpy
     libc.src.string.memset
@@ -307,4 +314,20 @@ add_libc_test(
     libc.hdr.types.sa_family_t
     libc.hdr.types.struct_sockaddr_storage
     libc.hdr.types.struct_sockaddr_un
+)
+
+add_libc_test(
+  sys_socket_macros_test
+  SUITE
+    libc-sys-socket-tests
+  SRCS
+    sys_socket_macros_test.cpp
+  DEPENDS
+    libc.include.llvm-libc-macros.sys_socket_macros
+    libc.include.llvm-libc-types.size_t
+    libc.include.llvm-libc-types.socklen_t
+    libc.include.llvm-libc-types.struct_cmsghdr
+    libc.include.llvm-libc-types.struct_iovec
+    libc.include.llvm-libc-types.struct_msghdr
+    libc.src.__support.CPP.limits
 )
