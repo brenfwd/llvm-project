@@ -3,6 +3,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/${LIBC_TARGET_ARCHITECTURE}/tcb.h)
     tcb
     HDRS
       tcb.h
+      tls_layout.h
       ${LIBC_TARGET_ARCHITECTURE}/tcb.h
     DEPENDS
       libc.hdr.offsetof_macros

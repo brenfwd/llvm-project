@@ -4,12 +4,12 @@ add_object_library(
     tls.cpp
   DEPENDS
     libc.config.app_h
+    libc.hdr.stdint_proxy
     libc.hdr.sys_mman_macros
-    libc.include.sys_syscall
-    libc.src.__support.OSUtil.osutil
     libc.src.__support.OSUtil.linux.syscall_wrappers.exit
     libc.src.__support.OSUtil.linux.syscall_wrappers.mmap
     libc.src.__support.OSUtil.linux.syscall_wrappers.munmap
+    libc.src.__support.error_or
     libc.src.__support.threads.linux.tcb
     libc.src.string.memory_utils.inline_memcpy
   COMPILE_OPTIONS
