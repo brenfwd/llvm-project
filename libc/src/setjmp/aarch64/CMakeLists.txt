@@ -35,9 +35,9 @@ add_entrypoint_object(
   HDRS
     ../sigsetjmp.h
   DEPENDS
-    libc.hdr.types.sigjmp_buf
-    libc.hdr.types.sigset_t
     libc.hdr.offsetof_macros
+    libc.hdr.types.jmp_buf
+    libc.hdr.types.sigjmp_buf
     libc.src.setjmp.sigsetjmp_epilogue
     libc.src.setjmp.setjmp
 )
@@ -88,5 +88,42 @@ foreach(mode none standard bti pac-ret+leaf pac-ret+b-key pac-ret+leaf+b-key)
     DEPENDS
       libc.hdr.types.jmp_buf
   )
+
+  if(TARGET libc.src.setjmp.sigsetjmp_epilogue)
+    add_entrypoint_object(
+      sigsetjmp_branch_protection_${mode_name}
+      NAME
+        sigsetjmp
+      SRCS
+        sigsetjmp.cpp
+      HDRS
+        ../sigsetjmp.h
+      COMPILE_OPTIONS
+        ${setjmp_config_options}
+        -mbranch-protection=${mode}
+      DEPENDS
+        .setjmp_branch_protection_${mode_name}
+        libc.hdr.offsetof_macros
+        libc.hdr.types.jmp_buf
+        libc.hdr.types.sigjmp_buf
+        libc.src.setjmp.sigsetjmp_epilogue
+    )
+
+    add_entrypoint_object(
+      siglongjmp_branch_protection_${mode_name}
+      NAME
+        siglongjmp
+      SRCS
+        ../siglongjmp.cpp
+      HDRS
+        ../siglongjmp.h
+      COMPILE_OPTIONS
+        ${setjmp_config_options}
+        -mbranch-protection=${mode}
+      DEPENDS
+        .longjmp_branch_protection_${mode_name}
+        libc.hdr.types.jmp_buf
+    )
+  endif()
 endforeach()
 cmake_pop_check_state()
