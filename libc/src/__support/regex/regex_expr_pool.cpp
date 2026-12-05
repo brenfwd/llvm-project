@@ -257,6 +257,19 @@ ErrorOr<ExprId> ExprPool::intern(Expr e) {
   return new_id;
 }
 
+void ExprPool::reset_transient_nodes(ExprId keep_count) {
+  if (keep_count < EMPTY_STR_ID || node_count <= keep_count)
+    return;
+  // Retain allocated arena blocks (like the hash table) so subsequent calls
+  // reuse them without allocator churn under internal->lock or unbounded growth
+  // on bump allocators. All blocks are released when ExprPool is destroyed.
+  node_count = keep_count;
+  for (ExprId &slot : hashtable_slots())
+    slot = INVALID_EXPR_ID;
+  for (ExprId id = 1; id <= keep_count; ++id)
+    find_bucket(hashtable_slots(), get(id)) = id;
+}
+
 ErrorOr<ExprId> ExprPool::empty_set() {
   if (!ensure_initialized())
     return Error(REG_ESPACE);

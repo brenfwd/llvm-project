@@ -28,6 +28,9 @@ struct RegexInternal {
   ExprPool pool;
   /// Root ExprId of the compiled regular expression.
   ExprId root = INVALID_EXPR_ID;
+  /// Number of persistent AST nodes interned by regcomp; nodes above this
+  /// count are transient derivative states eligible for eviction.
+  ExprId compiled_node_count = 0;
   /// Compilation flags passed to regcomp.
   int cflags = 0;
   /// Spinlock serialising lazy derivative interning across concurrent regexec

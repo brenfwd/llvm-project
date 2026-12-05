@@ -14,6 +14,7 @@
 #ifndef LLVM_LIBC_SRC___SUPPORT_REGEX_REGEX_MATCHER_H
 #define LLVM_LIBC_SRC___SUPPORT_REGEX_REGEX_MATCHER_H
 
+#include "hdr/stdint_proxy.h"
 #include "src/__support/CPP/string_view.h"
 #include "src/__support/error_or.h"
 #include "src/__support/macros/attributes.h"
@@ -52,10 +53,8 @@ MatchResult match(ExprPool &pool, const ExprId pattern, cpp::string_view input,
                   int cflags = 0, int eflags = 0);
 
 /// Evaluates a compiled RegexInternal against input.
-LIBC_INLINE MatchResult match(RegexInternal &internal, cpp::string_view input,
-                              int eflags = 0) {
-  return match(internal.pool, internal.root, input, internal.cflags, eflags);
-}
+MatchResult match(RegexInternal &internal, cpp::string_view input,
+                  int eflags = 0);
 
 } // namespace regex
 } // namespace LIBC_NAMESPACE_DECL

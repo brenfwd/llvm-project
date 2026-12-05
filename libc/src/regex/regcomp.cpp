@@ -14,6 +14,8 @@
 #include "src/regex/regcomp.h"
 
 #include "hdr/regex_macros.h"
+#include "hdr/types/regex_t.h"
+#include "hdr/types/size_t.h"
 #include "src/__support/CPP/string_view.h"
 #include "src/__support/checked_ptr.h"
 #include "src/__support/common.h"
@@ -57,6 +59,8 @@ LLVM_LIBC_FUNCTION(int, regcomp,
     return root.error();
 
   internal->root = *root;
+  internal->compiled_node_count =
+      static_cast<regex::ExprId>(internal->pool.size());
   internal->cflags = cflags;
   preg->__internal = internal.release();
   preg->re_nsub = re_nsub;

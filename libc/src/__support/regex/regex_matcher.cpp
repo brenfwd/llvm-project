@@ -323,5 +323,25 @@ MatchResult match(ExprPool &pool, const ExprId pattern, cpp::string_view input,
   return MatchResult::NoMatch;
 }
 
+MatchResult match(RegexInternal &internal, cpp::string_view input, int eflags) {
+  constexpr size_t MIN_EVICT_WATERMARK = ExprPool::MAX_NODE_LIMIT / 2;
+  constexpr size_t TRANSIENT_HEADROOM = 1024;
+  const ExprId keep = internal.compiled_node_count;
+  const size_t watermark = cpp::max<size_t>(
+      MIN_EVICT_WATERMARK, static_cast<size_t>(keep) + TRANSIENT_HEADROOM);
+  bool had_transient = keep >= EMPTY_STR_ID && internal.pool.size() > keep;
+  if (had_transient && internal.pool.size() > watermark) {
+    internal.pool.reset_transient_nodes(keep);
+    had_transient = false;
+  }
+  MatchResult res =
+      match(internal.pool, internal.root, input, internal.cflags, eflags);
+  if (res == MatchResult::OutOfMemory && had_transient) {
+    internal.pool.reset_transient_nodes(keep);
+    res = match(internal.pool, internal.root, input, internal.cflags, eflags);
+  }
+  return res;
+}
+
 } // namespace regex
 } // namespace LIBC_NAMESPACE_DECL

@@ -193,6 +193,10 @@ public:
            (byte_set_capacity * sizeof(ByteSet));
   }
 
+  /// Discards transient runtime derivative nodes above \p keep_count while
+  /// preserving compiled pattern AST nodes in [1, keep_count].
+  void reset_transient_nodes(ExprId keep_count);
+
   // TODO: Use fluent interface (and_then, transform) for these factories once
   // implemented in ErrorOr / cpp::expected.
 
