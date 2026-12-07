@@ -33,13 +33,17 @@ add_libc_test(
     libc-fenv-tests
   SRCS
     getenv_and_setenv_test.cpp
+  HDRS
+    excepts.h
   DEPENDS
+    libc.hdr.fenv_macros
+    libc.hdr.types.fenv_t
+    libc.src.__support.FPUtil.fenv_impl
+    libc.src.__support.macros.properties.architectures
     libc.src.fenv.fegetenv
     libc.src.fenv.fegetround
     libc.src.fenv.fesetenv
     libc.src.fenv.fesetround
-    libc.src.__support.FPUtil.fenv_impl
-    libc.src.__support.macros.properties.os
     libc.test.UnitTest.FPTestHelpers
 )
 
