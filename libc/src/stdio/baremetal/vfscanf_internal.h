@@ -1,13 +1,18 @@
-//===-- Implementation header of vfscanf ------------------------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
+///
+/// \file
+/// Baremetal implementation header of vfscanf.
+///
+//===----------------------------------------------------------------------===//
 
-#ifndef LLVM_LIBC_SRC_STDIO_BAREMETAL_VFPRINTF_INTERNAL_H
-#define LLVM_LIBC_SRC_STDIO_BAREMETAL_VFPRINTF_INTERNAL_H
+#ifndef LLVM_LIBC_SRC_STDIO_BAREMETAL_VFSCANF_INTERNAL_H
+#define LLVM_LIBC_SRC_STDIO_BAREMETAL_VFSCANF_INTERNAL_H
 
 #include "hdr/stdio_macros.h" // for EOF.
 #include "hdr/types/FILE.h"
@@ -55,4 +60,4 @@ LIBC_INLINE int vfscanf_internal(::FILE *__restrict stream,
 
 } // namespace LIBC_NAMESPACE_DECL
 
-#endif // LLVM_LIBC_SRC_STDIO_BAREMETAL_VFPRINTF_INTERNAL_H
+#endif // LLVM_LIBC_SRC_STDIO_BAREMETAL_VFSCANF_INTERNAL_H
