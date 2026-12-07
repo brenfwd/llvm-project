@@ -14,12 +14,11 @@
 #ifndef LLVM_LIBC_SRC_STDIO_SCANF_CORE_CORE_STRUCTS_H
 #define LLVM_LIBC_SRC_STDIO_SCANF_CORE_CORE_STRUCTS_H
 
+#include "hdr/stdint_proxy.h"
 #include "src/__support/CPP/bitset.h"
 #include "src/__support/CPP/string_view.h"
+#include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
-
-#include <inttypes.h>
-#include <stddef.h>
 
 namespace LIBC_NAMESPACE_DECL {
 namespace scanf_core {
@@ -44,7 +43,8 @@ struct FormatSection {
   LengthModifier length_modifier = LengthModifier::NONE;
   int max_width = -1;
 
-  // output_ptr is nullptr if and only if the NO_WRITE flag is set.
+  // output_ptr is nullptr when no argument is consumed (NO_WRITE, literal %%,
+  // or sections with has_conv == false).
   void *output_ptr = nullptr;
 
   char conv_name;

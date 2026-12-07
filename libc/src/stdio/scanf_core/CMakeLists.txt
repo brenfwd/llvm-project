@@ -33,10 +33,12 @@ add_header_library(
     core_structs.h
   DEPENDS
     .scanf_config
-    libc.include.inttypes
+    libc.hdr.stdint_proxy
     libc.src.__support.CPP.string_view
     libc.src.__support.CPP.bitset
     libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
 )
 
 add_header_library(
@@ -45,8 +47,13 @@ add_header_library(
     parser.h
   DEPENDS
     .core_structs
+    .scanf_config
+    libc.hdr.stdint_proxy
+    libc.hdr.types.size_t
     libc.src.__support.arg_list
     libc.src.__support.ctype_utils
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
     libc.src.__support.str_to_integer
     libc.src.__support.CPP.algorithm
     libc.src.__support.CPP.bit
@@ -64,6 +71,7 @@ add_header_library(
     .converter
     .core_structs
     libc.src.__support.arg_list
+    libc.src.__support.macros.config
     ${use_system_file}
 )
 
@@ -72,7 +80,9 @@ add_header_library(
   HDRS
     reader.h
   DEPENDS
+    libc.hdr.types.size_t
     libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
 )
 
 add_header_library(
@@ -81,7 +91,9 @@ add_header_library(
     string_reader.h
   DEPENDS
     .reader
+    libc.hdr.types.size_t
     libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
 )
 
 add_header_library(
@@ -97,9 +109,12 @@ add_header_library(
   DEPENDS
     .reader
     .core_structs
+    libc.hdr.stdint_proxy
+    libc.hdr.types.size_t
     libc.include.inttypes
     libc.src.__support.common
     libc.src.__support.ctype_utils
+    libc.src.__support.macros.config
     libc.src.__support.CPP.bitset
     libc.src.__support.CPP.string_view
     libc.src.__support.CPP.limits
@@ -116,7 +131,12 @@ add_header_library(
   DEPENDS
     .reader
     .scanf_main
+    libc.hdr.stdio_macros
+    libc.hdr.types.size_t
     libc.src.__support.arg_list
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+    libc.src.__support.macros.properties.architectures
     ${file_deps}
     ${use_system_file}
 )

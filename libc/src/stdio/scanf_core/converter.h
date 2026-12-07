@@ -14,6 +14,7 @@
 #ifndef LLVM_LIBC_SRC_STDIO_SCANF_CORE_CONVERTER_H
 #define LLVM_LIBC_SRC_STDIO_SCANF_CORE_CONVERTER_H
 
+#include "hdr/types/size_t.h"
 #include "src/__support/CPP/string_view.h"
 #include "src/__support/ctype_utils.h"
 #include "src/__support/macros/config.h"
@@ -28,8 +29,6 @@
 #include "src/stdio/scanf_core/ptr_converter.h"
 #include "src/stdio/scanf_core/string_converter.h"
 
-#include <stddef.h>
-
 namespace LIBC_NAMESPACE_DECL {
 namespace scanf_core {
 
@@ -41,25 +40,14 @@ int convert(Reader<T> *reader, const FormatSection &to_conv) {
   int ret_val = 0;
   switch (to_conv.conv_name) {
   case '%':
-    return raw_match(reader, "%");
+    return raw_match(reader, " %");
   case 's':
-    ret_val = raw_match(reader, " ");
-    if (ret_val != READ_OK)
-      return ret_val;
-    return convert_string(reader, to_conv);
-  case 'c':
-  case '[':
-    return convert_string(reader, to_conv);
   case 'd':
   case 'i':
   case 'u':
   case 'o':
   case 'x':
   case 'X':
-    ret_val = raw_match(reader, " ");
-    if (ret_val != READ_OK)
-      return ret_val;
-    return convert_int(reader, to_conv);
 #ifndef LIBC_COPT_SCANF_DISABLE_FLOAT
   case 'f':
   case 'F':
@@ -69,22 +57,61 @@ int convert(Reader<T> *reader, const FormatSection &to_conv) {
   case 'A':
   case 'g':
   case 'G':
-    ret_val = raw_match(reader, " ");
-    if (ret_val != READ_OK)
-      return ret_val;
-    return convert_float(reader, to_conv);
 #endif // LIBC_COPT_SCANF_DISABLE_FLOAT
-  case 'n':
-    return convert_current_pos(reader, to_conv);
   case 'p':
     ret_val = raw_match(reader, " ");
     if (ret_val != READ_OK)
       return ret_val;
-    return convert_pointer(reader, to_conv);
+    break;
+  case 'c':
+  case '[':
+    break;
+  case 'n':
+    return convert_current_pos(reader, to_conv);
   default:
     return raw_match(reader, to_conv.raw_string);
   }
-  return -1;
+
+  size_t item_start = reader->chars_read();
+  switch (to_conv.conv_name) {
+  case 's':
+  case 'c':
+  case '[':
+    ret_val = convert_string(reader, to_conv);
+    break;
+  case 'd':
+  case 'i':
+  case 'u':
+  case 'o':
+  case 'x':
+  case 'X':
+    ret_val = convert_int(reader, to_conv);
+    break;
+#ifndef LIBC_COPT_SCANF_DISABLE_FLOAT
+  case 'f':
+  case 'F':
+  case 'e':
+  case 'E':
+  case 'a':
+  case 'A':
+  case 'g':
+  case 'G':
+    ret_val = convert_float(reader, to_conv);
+    break;
+#endif // LIBC_COPT_SCANF_DISABLE_FLOAT
+  case 'p':
+    ret_val = convert_pointer(reader, to_conv);
+    break;
+  default:
+    return -1;
+  }
+
+  // Per ISO C 7.21.6.2p9-10, a zero-length input item at EOF is an input
+  // failure, whereas a non-empty partial prefix at EOF is a matching failure.
+  if (ret_val == MATCHING_FAILURE && reader->chars_read() == item_start &&
+      reader->reached_eof())
+    return FILE_READ_ERROR;
+  return ret_val;
 }
 
 // raw_match takes a raw string and matches it to the characters obtained from
@@ -103,7 +130,7 @@ int raw_match(Reader<T> *reader, cpp::string_view raw_string) {
       if (raw_string[i] == cur_char) {
         cur_char = reader->getc();
       } else {
-        ret_val = MATCHING_FAILURE;
+        ret_val = reader->reached_eof() ? FILE_READ_ERROR : MATCHING_FAILURE;
         break;
       }
     }

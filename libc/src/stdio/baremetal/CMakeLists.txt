@@ -95,13 +95,11 @@ add_header_library(
     vfscanf_internal.h
   DEPENDS
     .file_internal
-    libc.hdr.types.FILE
     libc.hdr.stdio_macros
+    libc.hdr.types.FILE
     libc.src.__support.arg_list
-    libc.src.__support.OSUtil.osutil
-    libc.src.__support.CPP.limits
-    libc.src.__support.CPP.string_view
-    libc.src.__support.OSUtil.osutil
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
     libc.src.stdio.scanf_core.reader
     libc.src.stdio.scanf_core.scanf_main
 )

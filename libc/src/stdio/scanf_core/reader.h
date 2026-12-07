@@ -14,10 +14,9 @@
 #ifndef LLVM_LIBC_SRC_STDIO_SCANF_CORE_READER_H
 #define LLVM_LIBC_SRC_STDIO_SCANF_CORE_READER_H
 
-#include "src/__support/macros/attributes.h" // For LIBC_INLINE
+#include "hdr/types/size_t.h"
+#include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
-
-#include <stddef.h>
 
 namespace LIBC_NAMESPACE_DECL {
 namespace scanf_core {
@@ -41,7 +40,11 @@ public:
     static_cast<Derived *>(this)->ungetc(c);
   }
 
-  LIBC_INLINE size_t chars_read() { return cur_chars_read; }
+  LIBC_INLINE size_t chars_read() const { return cur_chars_read; }
+
+  LIBC_INLINE bool reached_eof() const {
+    return static_cast<const Derived *>(this)->reached_eof();
+  }
 };
 
 } // namespace scanf_core
