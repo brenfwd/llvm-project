@@ -26,6 +26,33 @@ add_libc_test(
     libc.src.__support.CPP.string_view
 )
 
+set(converter_test_deps
+  libc.src.__support.macros.properties.os
+  libc.src.__support.printf_core.converter
+  libc.src.__support.printf_core.writer
+  libc.src.__support.printf_core.core_structs
+)
+if(LIBC_TARGET_OS_IS_LINUX)
+  list(APPEND converter_test_deps
+    libc.hdr.fcntl_macros
+    libc.hdr.stdint_proxy
+    libc.hdr.sys_mman_macros
+    libc.hdr.types.size_t
+    libc.hdr.types.ssize_t
+    libc.src.__support.CPP.scope
+    libc.src.__support.CPP.string_view
+    libc.src.__support.libc_errno
+    libc.src.fcntl.open
+    libc.src.sys.mman.mmap
+    libc.src.sys.mman.munmap
+    libc.src.unistd.close
+    libc.src.unistd.unlink
+    libc.src.unistd.write
+    libc.test.UnitTest.ErrnoCheckingTest
+    libc.test.UnitTest.ErrnoSetterMatcher
+  )
+endif()
+
 add_libc_test(
   converter_test
   SUITE
@@ -33,7 +60,5 @@ add_libc_test(
   SRCS
     converter_test.cpp
   DEPENDS
-    libc.src.__support.printf_core.converter
-    libc.src.__support.printf_core.writer
-    libc.src.__support.printf_core.core_structs
+    ${converter_test_deps}
 )
