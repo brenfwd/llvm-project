@@ -250,8 +250,14 @@ add_libc_test(
   SRCS
     snprintf_test.cpp
   DEPENDS
+    libc.hdr.errno_macros
     libc.src.__support.CPP.limits
+    libc.src.__support.macros.properties.architectures
     libc.src.stdio.snprintf
+    libc.test.UnitTest.ErrnoCheckingTest
+    libc.test.UnitTest.ErrnoSetterMatcher
+  COMPILE_OPTIONS
+    ${sprintf_test_copts}
 )
 
 if(LLVM_LIBC_FULL_BUILD)

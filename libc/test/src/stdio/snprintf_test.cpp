@@ -13,8 +13,11 @@
 
 #include "src/stdio/snprintf.h"
 
+#include "hdr/errno_macros.h"
 #include "src/__support/CPP/limits.h"
+#include "src/__support/macros/properties/architectures.h"
 #include "test/UnitTest/ErrnoCheckingTest.h"
+#include "test/UnitTest/ErrnoSetterMatcher.h"
 #include "test/UnitTest/Test.h"
 
 using LlvmLibcSNPrintfTest = LIBC_NAMESPACE::testing::ErrnoCheckingTest;
@@ -79,3 +82,54 @@ TEST(LlvmLibcSNPrintfTest, CharsWrittenOverflow) {
   EXPECT_LT(written, 0);
   ASSERT_ERRNO_FAILURE();
 }
+
+#if !defined(LIBC_COPT_PRINTF_DISABLE_FLOAT) &&                                \
+    !defined(LIBC_COPT_FLOAT_TO_STR_REDUCED_PRECISION)
+#if !defined(LIBC_COPT_FLOAT_TO_STR_USE_INT_CALC) &&                           \
+    !defined(LIBC_TARGET_ARCH_IS_RISCV32) &&                                   \
+    !defined(LIBC_TEST_UNDER_EMULATOR)
+TEST_F(LlvmLibcSNPrintfTest, LargeFloatPrecision) {
+  using LIBC_NAMESPACE::testing::ErrnoSetterMatcher::Fails;
+  using LIBC_NAMESPACE::testing::ErrnoSetterMatcher::Succeeds;
+
+#ifdef __linux__
+  constexpr int EXPECTED_OVERFLOW_ERRNO = EOVERFLOW;
+#else
+  constexpr int EXPECTED_OVERFLOW_ERRNO = ERANGE;
+#endif
+  constexpr int INT_MAX_VAL = LIBC_NAMESPACE::cpp::numeric_limits<int>::max();
+  char buff[32];
+
+  // For P = INT_MAX and -4 <= X <= -2, P - (X + 1) exceeds INT_MAX; verify %g
+  // does not wrap negative to default precision 6 (and exercises 64-bit
+  // exp_precision - base_10_exp in zero_after_digits).
+  EXPECT_THAT(LIBC_NAMESPACE::snprintf(buff, sizeof(buff), "%.*g", INT_MAX_VAL,
+                                       0x1.0p-4),
+              Succeeds(6));
+  ASSERT_STREQ(buff, "0.0625");
+
+  EXPECT_THAT(LIBC_NAMESPACE::snprintf(buff, sizeof(buff), "%.*g", INT_MAX_VAL,
+                                       0x1.0p-10),
+              Succeeds(12));
+  ASSERT_STREQ(buff, "0.0009765625");
+
+  // With '#', trailing zeroes are kept so %g forwards precision 2^31 to %f via
+  // override_precision, and PaddingWriter must not wrap min_width -
+  // total_digits to a positive padding count.
+  EXPECT_THAT(LIBC_NAMESPACE::snprintf(buff, sizeof(buff), "%#.*g", INT_MAX_VAL,
+                                       0x1.0p-4),
+              Fails(EXPECTED_OVERFLOW_ERRNO));
+  ASSERT_STREQ(buff, "0.06250000000000000000000000000");
+
+  EXPECT_THAT(LIBC_NAMESPACE::snprintf(buff, sizeof(buff), "%.*f", INT_MAX_VAL,
+                                       0x1.0p-4),
+              Fails(EXPECTED_OVERFLOW_ERRNO));
+  ASSERT_STREQ(buff, "0.06250000000000000000000000000");
+
+  EXPECT_THAT(LIBC_NAMESPACE::snprintf(buff, sizeof(buff), "%.*e", INT_MAX_VAL,
+                                       0x1.0p-4),
+              Fails(EXPECTED_OVERFLOW_ERRNO));
+  ASSERT_STREQ(buff, "6.25000000000000000000000000000");
+}
+#endif
+#endif
