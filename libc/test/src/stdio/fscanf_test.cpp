@@ -305,3 +305,66 @@ TEST(LlvmLibcFScanfTest, LiteralPercentEof) {
     EXPECT_NE(scanf_test::feof(file), 0);
   }
 }
+
+TEST(LlvmLibcFScanfTest, SuppressedConversionEof) {
+  {
+    ::FILE *file = write_and_reopen("suppressed_eof_only.txt", "123", 3);
+    ASSERT_NE(file, nullptr);
+    LIBC_NAMESPACE::cpp::scope_exit close_file(
+        [&] { EXPECT_EQ(scanf_test::fclose(file), 0); });
+    EXPECT_EQ(LIBC_NAMESPACE::fscanf(file, "%*d"), 0);
+    EXPECT_NE(scanf_test::feof(file), 0);
+    EXPECT_EQ(scanf_test::ferror(file), 0);
+  }
+  {
+    ::FILE *file = write_and_reopen("suppressed_then_eof.txt", "123", 3);
+    ASSERT_NE(file, nullptr);
+    LIBC_NAMESPACE::cpp::scope_exit close_file(
+        [&] { EXPECT_EQ(scanf_test::fclose(file), 0); });
+    int val = 99;
+    EXPECT_EQ(LIBC_NAMESPACE::fscanf(file, "%*d %d", &val), 0);
+    EXPECT_EQ(val, 99);
+    EXPECT_NE(scanf_test::feof(file), 0);
+  }
+  {
+    ::FILE *file = write_and_reopen("suppressed_empty.txt", "", 0);
+    ASSERT_NE(file, nullptr);
+    LIBC_NAMESPACE::cpp::scope_exit close_file(
+        [&] { EXPECT_EQ(scanf_test::fclose(file), 0); });
+    EXPECT_EQ(LIBC_NAMESPACE::fscanf(file, "%*d"), EOF);
+    EXPECT_NE(scanf_test::feof(file), 0);
+  }
+  {
+    ::FILE *file = write_and_reopen("suppressed_mismatch.txt", "abc", 3);
+    ASSERT_NE(file, nullptr);
+    LIBC_NAMESPACE::cpp::scope_exit close_file(
+        [&] { EXPECT_EQ(scanf_test::fclose(file), 0); });
+    EXPECT_EQ(LIBC_NAMESPACE::fscanf(file, "%*d"), 0);
+    EXPECT_EQ(scanf_test::feof(file), 0);
+  }
+  {
+    ::FILE *file = write_and_reopen("suppressed_minus_eof.txt", "-", 1);
+    ASSERT_NE(file, nullptr);
+    LIBC_NAMESPACE::cpp::scope_exit close_file(
+        [&] { EXPECT_EQ(scanf_test::fclose(file), 0); });
+    EXPECT_EQ(LIBC_NAMESPACE::fscanf(file, "%*d"), 0);
+    EXPECT_NE(scanf_test::feof(file), 0);
+  }
+  {
+    ::FILE *file = write_and_reopen("suppressed_hex_prefix_eof.txt", "0x", 2);
+    ASSERT_NE(file, nullptr);
+    LIBC_NAMESPACE::cpp::scope_exit close_file(
+        [&] { EXPECT_EQ(scanf_test::fclose(file), 0); });
+    EXPECT_EQ(LIBC_NAMESPACE::fscanf(file, "%*x"), 0);
+    EXPECT_NE(scanf_test::feof(file), 0);
+  }
+  {
+    ::FILE *file =
+        write_and_reopen("suppressed_null_prefix_eof.txt", "(null", 5);
+    ASSERT_NE(file, nullptr);
+    LIBC_NAMESPACE::cpp::scope_exit close_file(
+        [&] { EXPECT_EQ(scanf_test::fclose(file), 0); });
+    EXPECT_EQ(LIBC_NAMESPACE::fscanf(file, "%*p"), 0);
+    EXPECT_NE(scanf_test::feof(file), 0);
+  }
+}
