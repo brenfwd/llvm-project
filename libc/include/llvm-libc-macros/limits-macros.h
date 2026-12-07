@@ -277,6 +277,17 @@
 #define HOST_NAME_MAX 64
 #endif // HOST_NAME_MAX
 
+// Satisfies POSIX (>= _POSIX_TTY_NAME_MAX, 9) and fits Linux /dev/ tty paths
+// such as /dev/pts/<uint32> including the terminating NUL byte.
+#ifndef TTY_NAME_MAX
+#define TTY_NAME_MAX 32
+#endif // TTY_NAME_MAX
+
+// Matches the Linux kernel supplementary group limit in <linux/limits.h>.
+#ifndef NGROUPS_MAX
+#define NGROUPS_MAX 65536
+#endif // NGROUPS_MAX
+
 #endif // __linux__
 
 #ifndef _POSIX_ARG_MAX
