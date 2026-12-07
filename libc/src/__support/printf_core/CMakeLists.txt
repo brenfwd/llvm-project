@@ -130,7 +130,10 @@ add_header_library(
     writer.h
   DEPENDS
     .core_structs
+    libc.hdr.types.size_t
     libc.src.__support.CPP.string_view
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
     libc.src.__support.macros.optimization
     libc.src.string.memory_utils.inline_memcpy
     libc.src.string.memory_utils.inline_memset
