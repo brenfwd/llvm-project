@@ -14,13 +14,12 @@
 #ifndef LLVM_LIBC_SRC_STDIO_SCANF_CORE_PTR_CONVERTER_H
 #define LLVM_LIBC_SRC_STDIO_SCANF_CORE_PTR_CONVERTER_H
 
+#include "hdr/types/size_t.h"
 #include "src/__support/ctype_utils.h"
 #include "src/__support/macros/config.h"
 #include "src/stdio/scanf_core/core_structs.h"
 #include "src/stdio/scanf_core/int_converter.h"
 #include "src/stdio/scanf_core/reader.h"
-
-#include <stddef.h>
 
 namespace LIBC_NAMESPACE_DECL {
 namespace scanf_core {
@@ -38,7 +37,8 @@ int convert_pointer(Reader<T> *reader, const FormatSection &to_conv) {
     cur_char = reader->getc();
   }
   if (i == (sizeof(nullptr_string) - 1)) {
-    *reinterpret_cast<void **>(to_conv.output_ptr) = nullptr;
+    if ((to_conv.flags & FormatFlags::NO_WRITE) == 0)
+      *reinterpret_cast<void **>(to_conv.output_ptr) = nullptr;
     return READ_OK;
   } else if (i > 0) {
     return MATCHING_FAILURE;

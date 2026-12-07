@@ -38,11 +38,13 @@ int scanf_main(Reader<T> *reader, const char *__restrict str,
     if (cur_section.has_conv) {
       ret_val = convert(reader, cur_section);
       // Neither %n (current position) nor literal %% performs a conversion or
-      // increments the number of assignments.
+      // assignment; assignment-suppressed (%*) directives complete a conversion
+      // without incrementing the assigned count.
       if (ret_val == READ_OK && cur_section.conv_name != 'n' &&
           cur_section.conv_name != '%') {
         has_completed_conversion = true;
-        ++conversions;
+        if ((cur_section.flags & FormatFlags::NO_WRITE) == 0)
+          ++conversions;
       }
     } else {
       ret_val = raw_match(reader, cur_section.raw_string);
