@@ -158,6 +158,9 @@ add_header_library(
     .writer
     libc.include.inttypes
     libc.hdr.limits_macros
+    libc.hdr.stdint_proxy
+    libc.hdr.types.size_t
+    libc.src.__support.macros.attributes
     libc.src.string.string_utils
     libc.src.__support.CPP.limits
     libc.src.__support.CPP.span

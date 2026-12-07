@@ -17,21 +17,29 @@
 #ifndef LIBC_COPT_PRINTF_DISABLE_WIDE
 #include "hdr/types/char32_t.h"
 #include "hdr/types/char8_t.h"
+#include "hdr/types/wchar_t.h"
 #include "src/__support/wchar/mbstate.h"
 #include "src/__support/wchar/string_converter.h"
 #endif // LIBC_COPT_PRINTF_DISABLE_WIDE
 
+#include "hdr/stdint_proxy.h"
+#include "hdr/types/size_t.h"
 #include "src/__support/CPP/type_traits.h"
+#include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/printf_core/converter_utils.h"
 #include "src/__support/printf_core/core_structs.h"
 #include "src/__support/printf_core/writer.h"
 #include "src/string/string_utils.h" // string_length
 
-#include <stddef.h>
-
 namespace LIBC_NAMESPACE_DECL {
 namespace printf_core {
+
+LIBC_INLINE static constexpr size_t compute_padding(int min_width,
+                                                    size_t str_len) {
+  const size_t width = min_width > 0 ? static_cast<size_t>(min_width) : 0;
+  return width > str_len ? width - str_len : 0;
+}
 
 template <OverflowMode mode>
 LIBC_INLINE int write_char_string_as_chars(Writer<mode, char> *writer,
@@ -54,9 +62,7 @@ LIBC_INLINE int write_char_string_as_chars(Writer<mode, char> *writer,
     string_len = internal::string_length(str_ptr);
   }
 
-  size_t padding_spaces = to_conv.min_width > static_cast<int>(string_len)
-                              ? to_conv.min_width - string_len
-                              : 0;
+  const size_t padding_spaces = compute_padding(to_conv.min_width, string_len);
 
   // If the padding is on the left side, write the spaces first.
   if (padding_spaces > 0 &&
@@ -102,9 +108,7 @@ write_wchar_string_as_chars(Writer<mode, char> *writer,
     ++string_len;
   }
 
-  size_t padding_spaces = to_conv.min_width > static_cast<int>(string_len)
-                              ? to_conv.min_width - string_len
-                              : 0;
+  const size_t padding_spaces = compute_padding(to_conv.min_width, string_len);
 
   // If the padding is on the left side, write the spaces first.
   if (padding_spaces > 0 &&
@@ -157,10 +161,8 @@ write_char_string_as_wchars(Writer<mode, wchar_t> *writer,
     }
   }
 
-  size_t padding_spaces =
-      to_conv.min_width > static_cast<int>(converted_string_len)
-          ? to_conv.min_width - converted_string_len
-          : 0;
+  const size_t padding_spaces =
+      compute_padding(to_conv.min_width, converted_string_len);
 
   // If the padding is on the left side, write the spaces first.
   if (padding_spaces > 0 &&
@@ -203,9 +205,7 @@ write_wchar_string_as_wchars(Writer<mode, wchar_t> *writer,
     ++string_len;
   }
 
-  size_t padding_spaces = to_conv.min_width > static_cast<int>(string_len)
-                              ? to_conv.min_width - string_len
-                              : 0;
+  const size_t padding_spaces = compute_padding(to_conv.min_width, string_len);
 
   // If the padding is on the left side, write the spaces first.
   if (padding_spaces > 0 &&
