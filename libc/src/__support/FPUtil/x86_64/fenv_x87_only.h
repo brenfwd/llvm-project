@@ -87,9 +87,11 @@ LIBC_INLINE static int set_round(int rounding_mode) {
   return 0;
 }
 
-LIBC_INLINE static void get_env(fenv_t *env) {
+LIBC_INLINE static int get_env(fenv_t *env) {
   internal::X87StateDescriptor x87_state;
   x87::get_x87_state_descriptor(x87_state);
+  // fnstenv masks all exceptions in the live control word; restore it.
+  x87::write_x87_control_word(x87_state.control_word);
   if constexpr (sizeof(fenv_t) >= sizeof(internal::X87StateDescriptor)) {
     // When fenv_t is 28 bytes or more, we assume that the structure is simply
     // store the entire x87 fenv state descriptor (28 bytes) at the beginning of
@@ -104,6 +106,7 @@ LIBC_INLINE static void get_env(fenv_t *env) {
     char *env_ptr = reinterpret_cast<char *>(env);
     cpp::inline_copy<sizeof(uint16_t)>(mxcsr_ptr, env_ptr);
   }
+  return 0;
 }
 
 LIBC_INLINE static int set_env(const fenv_t *env) {
