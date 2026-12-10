@@ -12,6 +12,8 @@
 //===----------------------------------------------------------------------===//
 
 #include "hdr/stdio_macros.h"
+#include "hdr/types/FILE.h"
+#include "src/__support/CPP/scope.h"
 #include "src/__support/CPP/string_view.h"
 #include "src/stdio/fscanf.h"
 #include "test/UnitTest/Test.h"
@@ -234,4 +236,127 @@ TEST(LlvmLibcFScanfTest, MatchingErrors) {
   EXPECT_EQ(scanf_test::ferror(file), 0);
 
   ASSERT_EQ(scanf_test::fclose(file), 0);
+}
+
+static ::FILE *write_and_reopen(const char *filename,
+                                LIBC_NAMESPACE::cpp::string_view data) {
+  auto path = libc_make_test_file_path(filename);
+  ::FILE *f = scanf_test::fopen(path, "w");
+  if (f == nullptr)
+    return nullptr;
+  if (!data.empty() &&
+      scanf_test::fwrite(data.data(), 1, data.size(), f) != data.size()) {
+    scanf_test::fclose(f);
+    return nullptr;
+  }
+  scanf_test::fclose(f);
+  return scanf_test::fopen(path, "r");
+}
+
+TEST(LlvmLibcFScanfTest, LiteralPercentEof) {
+  {
+    ::FILE *file = write_and_reopen("percent_eof.txt", "%");
+    ASSERT_NE(file, nullptr);
+    LIBC_NAMESPACE::cpp::scope_exit close_file(
+        [&] { EXPECT_EQ(scanf_test::fclose(file), 0); });
+    EXPECT_EQ(LIBC_NAMESPACE::fscanf(file, "%%"), 0);
+    EXPECT_NE(scanf_test::feof(file), 0);
+  }
+  {
+    ::FILE *file = write_and_reopen("percent_empty.txt", "");
+    ASSERT_NE(file, nullptr);
+    LIBC_NAMESPACE::cpp::scope_exit close_file(
+        [&] { EXPECT_EQ(scanf_test::fclose(file), 0); });
+    EXPECT_EQ(LIBC_NAMESPACE::fscanf(file, "%%"), EOF);
+    EXPECT_NE(scanf_test::feof(file), 0);
+  }
+  {
+    ::FILE *file = write_and_reopen("percent_mismatch.txt", "x");
+    ASSERT_NE(file, nullptr);
+    LIBC_NAMESPACE::cpp::scope_exit close_file(
+        [&] { EXPECT_EQ(scanf_test::fclose(file), 0); });
+    EXPECT_EQ(LIBC_NAMESPACE::fscanf(file, "%%"), 0);
+    EXPECT_EQ(scanf_test::feof(file), 0);
+  }
+  {
+    ::FILE *file = write_and_reopen("percent_then_eof.txt", "%");
+    ASSERT_NE(file, nullptr);
+    LIBC_NAMESPACE::cpp::scope_exit close_file(
+        [&] { EXPECT_EQ(scanf_test::fclose(file), 0); });
+    int val = 99;
+    EXPECT_EQ(LIBC_NAMESPACE::fscanf(file, "%%%d", &val), EOF);
+    EXPECT_EQ(val, 99);
+    EXPECT_NE(scanf_test::feof(file), 0);
+  }
+  {
+    ::FILE *file = write_and_reopen("percent_ws_only.txt", "   ");
+    ASSERT_NE(file, nullptr);
+    LIBC_NAMESPACE::cpp::scope_exit close_file(
+        [&] { EXPECT_EQ(scanf_test::fclose(file), 0); });
+    EXPECT_EQ(LIBC_NAMESPACE::fscanf(file, "%%"), EOF);
+    EXPECT_NE(scanf_test::feof(file), 0);
+  }
+  {
+    ::FILE *file = write_and_reopen("percent_ws_match.txt", "  %");
+    ASSERT_NE(file, nullptr);
+    LIBC_NAMESPACE::cpp::scope_exit close_file(
+        [&] { EXPECT_EQ(scanf_test::fclose(file), 0); });
+    EXPECT_EQ(LIBC_NAMESPACE::fscanf(file, "%%"), 0);
+    EXPECT_NE(scanf_test::feof(file), 0);
+  }
+}
+
+TEST(LlvmLibcFScanfTest, InputFailureVsMatchingFailure) {
+  {
+    ::FILE *file = write_and_reopen("literal_exact_eof.txt", "abc");
+    ASSERT_NE(file, nullptr);
+    LIBC_NAMESPACE::cpp::scope_exit close_file(
+        [&] { EXPECT_EQ(scanf_test::fclose(file), 0); });
+    EXPECT_EQ(LIBC_NAMESPACE::fscanf(file, "abc"), 0);
+    EXPECT_NE(scanf_test::feof(file), 0);
+  }
+  {
+    ::FILE *file = write_and_reopen("literal_ws_eof.txt", "abc");
+    ASSERT_NE(file, nullptr);
+    LIBC_NAMESPACE::cpp::scope_exit close_file(
+        [&] { EXPECT_EQ(scanf_test::fclose(file), 0); });
+    EXPECT_EQ(LIBC_NAMESPACE::fscanf(file, "abc "), 0);
+    EXPECT_NE(scanf_test::feof(file), 0);
+  }
+  {
+    ::FILE *file = write_and_reopen("literal_short_eof.txt", "a");
+    ASSERT_NE(file, nullptr);
+    LIBC_NAMESPACE::cpp::scope_exit close_file(
+        [&] { EXPECT_EQ(scanf_test::fclose(file), 0); });
+    EXPECT_EQ(LIBC_NAMESPACE::fscanf(file, "ab"), EOF);
+    EXPECT_NE(scanf_test::feof(file), 0);
+  }
+  {
+    ::FILE *file = write_and_reopen("int_ws_only_eof.txt", "   ");
+    ASSERT_NE(file, nullptr);
+    LIBC_NAMESPACE::cpp::scope_exit close_file(
+        [&] { EXPECT_EQ(scanf_test::fclose(file), 0); });
+    int val = 77;
+    EXPECT_EQ(LIBC_NAMESPACE::fscanf(file, "%d", &val), EOF);
+    EXPECT_EQ(val, 77);
+    EXPECT_NE(scanf_test::feof(file), 0);
+  }
+  {
+    ::FILE *file = write_and_reopen("int_sign_only_eof.txt", "-");
+    ASSERT_NE(file, nullptr);
+    LIBC_NAMESPACE::cpp::scope_exit close_file(
+        [&] { EXPECT_EQ(scanf_test::fclose(file), 0); });
+    int val = 77;
+    EXPECT_EQ(LIBC_NAMESPACE::fscanf(file, "%d", &val), 0);
+    EXPECT_NE(scanf_test::feof(file), 0);
+  }
+  {
+    ::FILE *file = write_and_reopen("hex_prefix_only_eof.txt", "0x");
+    ASSERT_NE(file, nullptr);
+    LIBC_NAMESPACE::cpp::scope_exit close_file(
+        [&] { EXPECT_EQ(scanf_test::fclose(file), 0); });
+    unsigned val = 77;
+    EXPECT_EQ(LIBC_NAMESPACE::fscanf(file, "%x", &val), 0);
+    EXPECT_NE(scanf_test::feof(file), 0);
+  }
 }
