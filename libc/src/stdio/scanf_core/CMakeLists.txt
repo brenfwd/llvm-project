@@ -115,8 +115,10 @@ add_header_library(
   HDRS
     vfscanf_internal.h
   DEPENDS
+    .core_structs
     .reader
     .scanf_main
+    libc.hdr.stdio_macros
     libc.src.__support.arg_list
     ${file_deps}
     ${use_system_file}

@@ -41,7 +41,11 @@ public:
     static_cast<Derived *>(this)->ungetc(c);
   }
 
-  LIBC_INLINE size_t chars_read() { return cur_chars_read; }
+  LIBC_INLINE size_t chars_read() const { return cur_chars_read; }
+
+  LIBC_INLINE bool reached_eof() const {
+    return static_cast<const Derived *>(this)->reached_eof();
+  }
 };
 
 } // namespace scanf_core

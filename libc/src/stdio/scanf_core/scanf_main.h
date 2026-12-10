@@ -46,6 +46,8 @@ int scanf_main(Reader<T> *reader, const char *__restrict str,
       ret_val = raw_match(reader, cur_section.raw_string);
     }
   }
+  if (ret_val == FILE_READ_ERROR && conversions == 0)
+    return FILE_READ_ERROR;
 
   return conversions;
 }

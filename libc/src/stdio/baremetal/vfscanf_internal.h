@@ -14,15 +14,13 @@
 #ifndef LLVM_LIBC_SRC_STDIO_BAREMETAL_VFSCANF_INTERNAL_H
 #define LLVM_LIBC_SRC_STDIO_BAREMETAL_VFSCANF_INTERNAL_H
 
-#include "hdr/stdio_macros.h" // for EOF.
+#include "hdr/stdio_macros.h"
 #include "hdr/types/FILE.h"
-#include "src/__support/CPP/limits.h"
-#include "src/__support/CPP/string_view.h"
-#include "src/__support/OSUtil/io.h"
 #include "src/__support/arg_list.h"
-#include "src/__support/common.h"
+#include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
 #include "src/stdio/baremetal/file_internal.h"
+#include "src/stdio/scanf_core/core_structs.h"
 #include "src/stdio/scanf_core/reader.h"
 #include "src/stdio/scanf_core/scanf_main.h"
 
@@ -32,6 +30,7 @@ namespace internal {
 
 class StreamReader : public scanf_core::Reader<StreamReader> {
   ::FILE *stream;
+  bool eof = false;
 
 public:
   LIBC_INLINE StreamReader(::FILE *stream) : stream(stream) {}
@@ -39,11 +38,17 @@ public:
   LIBC_INLINE char getc() {
     char c;
     auto result = read_internal(&c, 1, stream);
-    if (result != 1)
+    if (result != 1) {
+      eof = true;
       return '\0';
+    }
     return c;
   }
-  LIBC_INLINE void ungetc(int c) { (void)ungetc_internal(c, stream); }
+  LIBC_INLINE void ungetc(int c) {
+    if (!eof)
+      (void)ungetc_internal(c, stream);
+  }
+  LIBC_INLINE bool reached_eof() const { return eof; }
 };
 
 } // namespace internal
@@ -55,7 +60,7 @@ LIBC_INLINE int vfscanf_internal(::FILE *__restrict stream,
   // This is done to avoid including stdio.h in the internals. On most systems
   // EOF is -1, so this will be transformed into just "return retval".
   int retval = scanf_core::scanf_main(&reader, format, args);
-  return (retval == 0) ? EOF : retval;
+  return (retval == scanf_core::FILE_READ_ERROR) ? EOF : retval;
 }
 
 } // namespace LIBC_NAMESPACE_DECL

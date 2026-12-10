@@ -46,6 +46,7 @@ public:
       --buff_cur;
     }
   }
+  LIBC_INLINE bool reached_eof() const { return false; }
 };
 
 } // namespace scanf_core
