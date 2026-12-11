@@ -147,6 +147,8 @@ libc_test(
     srcs = ["fscanf_test.cpp"],
     deps = [
         "//libc/hdr:stdio_macros",
+        "//libc/hdr/types:FILE",
+        "//libc/src/__support/CPP:scope",
         "//libc/src/__support/CPP:string_view",
         "//libc/src/stdio:fscanf",
     ] + select({

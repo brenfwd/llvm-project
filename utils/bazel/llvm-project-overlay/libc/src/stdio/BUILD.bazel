@@ -427,8 +427,10 @@ libc_support_library(
     name = "vfscanf_internal",
     hdrs = ["scanf_core/vfscanf_internal.h"],
     deps = [
+        ":scanf_core_structs",
         ":scanf_main",
         ":scanf_reader",
+        "//libc/hdr:stdio_macros",
         "//libc/hdr/types:FILE",
         "//libc/src/__support:arg_list",
         "//libc/src/__support/File:file",
