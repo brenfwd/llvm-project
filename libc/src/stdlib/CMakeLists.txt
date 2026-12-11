@@ -93,13 +93,13 @@ set(environ_internal_deps
   libc.hdr.stdint_proxy
   libc.hdr.types.size_t
   libc.src.__support.checked_ptr
+  libc.src.__support.CPP.limits
   libc.src.__support.CPP.new
   libc.src.__support.CPP.optional
   libc.src.__support.CPP.string_view
   libc.src.__support.macros.attributes
   libc.src.__support.macros.config
   libc.src.string.memory_utils.inline_memcpy
-  libc.src.string.memory_utils.inline_strcmp
 )
 set(environ_internal_compile_options ${environ_internal_gcc12_workaround})
 

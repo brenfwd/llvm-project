@@ -55,6 +55,7 @@ TEST_MAIN([[maybe_unused]] int argc, [[maybe_unused]] char **argv,
 
   *env.begin() = value_with_equals;
   ASSERT_STREQ(LIBC_NAMESPACE::getenv("LIBC_GETENV_TEST"), "first=second");
+  ASSERT_EQ(LIBC_NAMESPACE::getenv("LIBC_GETENV_TEST=first"), nullptr);
 
   *env.begin() = ORIGINAL;
 

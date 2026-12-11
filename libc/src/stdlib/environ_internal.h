@@ -15,6 +15,7 @@
 #define LLVM_LIBC_SRC_STDLIB_ENVIRON_INTERNAL_H
 
 #include "hdr/types/size_t.h"
+#include "src/__support/CPP/limits.h"
 #include "src/__support/CPP/optional.h"
 #include "src/__support/CPP/string_view.h"
 #include "src/__support/macros/attributes.h"
@@ -22,6 +23,18 @@
 
 namespace LIBC_NAMESPACE_DECL {
 namespace internal {
+
+// Compute the buffer size required for a "name=value\0" environment entry,
+// bounded by PTRDIFF_MAX (`size_t::max() / 2`). Returns nullopt on overflow or
+// if the resulting allocation would exceed that bound.
+LIBC_INLINE constexpr cpp::optional<size_t>
+compute_env_entry_size(size_t name_len, size_t value_len) {
+  constexpr size_t MAX_ENTRY_SIZE = cpp::numeric_limits<size_t>::max() / 2;
+  if (name_len > MAX_ENTRY_SIZE - 2 ||
+      value_len > MAX_ENTRY_SIZE - 2 - name_len)
+    return cpp::nullopt;
+  return name_len + value_len + 2;
+}
 
 // Ownership information for environment strings.
 // We need to track ownership because environment strings come from three
@@ -63,10 +76,6 @@ class EnvironmentManager {
 
   constexpr EnvironmentManager() = default;
   ~EnvironmentManager() = default;
-
-  // Search for a variable by name in the active environ array.
-  // Returns the index if found, or nullopt if not found.
-  cpp::optional<size_t> find_var(cpp::string_view name) const;
 
   // Ensure managed storage has capacity for at least `needed` entries (plus the
   // trailing null terminator), copying `count` entries from the active array

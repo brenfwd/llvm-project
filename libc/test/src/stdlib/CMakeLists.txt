@@ -718,3 +718,34 @@ add_libc_test(
     libc.test.UnitTest.ErrnoCheckingTest
     libc.test.UnitTest.ErrnoSetterMatcher
 )
+
+if(LLVM_LIBC_FULL_BUILD AND
+    "libc.src.stdlib.getenv" IN_LIST TARGET_LLVMLIBC_ENTRYPOINTS)
+  set(environ_internal_test_copts "")
+  set(environ_internal_test_deps
+    libc.config.app_h
+    libc.hdr.stdint_proxy
+    libc.hdr.types.size_t
+    libc.src.__support.CPP.limits
+    libc.src.__support.CPP.optional
+    libc.src.__support.CPP.scope
+    libc.src.__support.CPP.string_view
+    libc.src.stdlib.environ_internal
+  )
+  if("libc.src.unistd.environ" IN_LIST TARGET_LLVMLIBC_ENTRYPOINTS)
+    libc_add_definition(environ_internal_test_copts "LIBC_COPT_SUPPORT_ENVIRON")
+    list(APPEND environ_internal_test_deps libc.src.unistd.environ)
+  endif()
+
+  add_libc_test(
+    environ_internal_test
+    SUITE
+      libc-stdlib-tests
+    SRCS
+      environ_internal_test.cpp
+    COMPILE_OPTIONS
+      ${environ_internal_test_copts}
+    DEPENDS
+      ${environ_internal_test_deps}
+  )
+endif()

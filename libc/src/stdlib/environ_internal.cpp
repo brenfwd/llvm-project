@@ -15,6 +15,7 @@
 #include "config/app.h"
 #include "hdr/stdint_proxy.h"
 #include "hdr/types/size_t.h"
+#include "src/__support/CPP/limits.h"
 #include "src/__support/CPP/new.h"
 #include "src/__support/CPP/optional.h"
 #include "src/__support/CPP/string_view.h"
@@ -22,7 +23,6 @@
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
 #include "src/string/memory_utils/inline_memcpy.h"
-#include "src/string/memory_utils/inline_strcmp.h"
 #ifdef LIBC_COPT_SUPPORT_ENVIRON
 #include "src/unistd/environ.h"
 #endif
@@ -35,8 +35,7 @@ namespace internal {
 constexpr size_t MIN_ENVIRON_CAPACITY = 32;
 
 // Growth factor for environment array capacity when expanding.
-// When capacity is exceeded, new_capacity = old_capacity *
-// ENVIRON_GROWTH_FACTOR.
+// When capacity is exceeded, new_capacity = needed * ENVIRON_GROWTH_FACTOR.
 constexpr size_t ENVIRON_GROWTH_FACTOR = 2;
 
 static char **active_array() {
@@ -63,6 +62,32 @@ static constexpr size_t count_env_entries(const char *const *env_array) {
   return c;
 }
 
+static constexpr bool entry_matches(const char *entry, cpp::string_view name) {
+  size_t j = 0;
+  while (j < name.size() && entry[j] == name[j])
+    ++j;
+  return j == name.size() && entry[j] == '=';
+}
+
+static constexpr cpp::optional<size_t>
+find_var_in_array(const char *const *env_array, cpp::string_view name) {
+  if (env_array == nullptr)
+    return cpp::nullopt;
+
+  // Non-empty names containing '=' or embedded NUL cannot match any entry.
+  for (char ch : name) {
+    if (ch == '=' || ch == '\0')
+      return cpp::nullopt;
+  }
+
+  for (size_t i = 0; env_array[i] != nullptr; ++i) {
+    if (entry_matches(env_array[i], name))
+      return i;
+  }
+
+  return cpp::nullopt;
+}
+
 EnvironmentManager &EnvironmentManager::get_instance() {
   LIBC_CONSTINIT static EnvironmentManager mgr;
   return mgr;
@@ -82,40 +107,13 @@ size_t EnvironmentManager::size() const {
 }
 
 char *EnvironmentManager::get(cpp::string_view name) const {
-  cpp::optional<size_t> idx = find_var(name);
+  if (name.empty())
+    return nullptr;
+  char **env_array = active_array();
+  cpp::optional<size_t> idx = find_var_in_array(env_array, name);
   if (!idx.has_value())
     return nullptr;
-  return active_array()[*idx] + name.size() + 1;
-}
-
-cpp::optional<size_t>
-EnvironmentManager::find_var(cpp::string_view name) const {
-  char **env_array = active_array();
-  if (!env_array)
-    return cpp::nullopt;
-
-  auto comp = [](char l, char r) -> int {
-    return static_cast<unsigned char>(l) - static_cast<unsigned char>(r);
-  };
-
-  // Empty names, supported by putenv, match entries starting with '='.
-  const char first = name.empty() ? '=' : name.front();
-  if (first == '\0')
-    return cpp::nullopt;
-  const size_t start = name.empty() ? 0 : 1;
-
-  for (size_t i = 0; env_array[i] != nullptr; ++i) {
-    const char *entry = env_array[i];
-    if (entry[0] != first)
-      continue;
-
-    if (inline_strncmp(entry + start, name.data() + start, name.size() - start,
-                       comp) == 0 &&
-        entry[name.size()] == '=')
-      return i;
-  }
-
-  return cpp::nullopt;
+  return env_array[*idx] + name.size() + 1;
 }
 
 bool EnvironmentManager::ensure_capacity(size_t count, size_t needed) {
@@ -129,11 +127,19 @@ bool EnvironmentManager::ensure_capacity(size_t count, size_t needed) {
   // which allows us to track ownership of strings and safely expand the array,
   // or grow the array we already own. We avoid realloc to ensure that failures
   // don't leave the manager in an inconsistent state.
+  //
+  // Keep `(new_capacity + 1) * sizeof(char *)` within `PTRDIFF_MAX` to satisfy
+  // GCC's `-Walloc-size-larger-than=` check.
+  constexpr size_t MAX_ENVIRON_CAPACITY =
+      (cpp::numeric_limits<size_t>::max() / (2 * sizeof(char *))) - 1;
+  if (needed > MAX_ENVIRON_CAPACITY / ENVIRON_GROWTH_FACTOR)
+    return false;
+
   size_t new_capacity = (!is_ours && needed < MIN_ENVIRON_CAPACITY)
                             ? MIN_ENVIRON_CAPACITY
                             : needed * ENVIRON_GROWTH_FACTOR;
 
-  auto new_storage = make_unique_for_overwrite<char *[]>(new_capacity + 1);
+  auto new_storage = make_unique<char *[]>(new_capacity + 1);
   if (!new_storage)
     return false;
   // All ownership entries start out as not-owned.
@@ -160,32 +166,35 @@ bool EnvironmentManager::ensure_capacity(size_t count, size_t needed) {
 
 int EnvironmentManager::set(cpp::string_view name, cpp::string_view value,
                             bool overwrite) {
-  cpp::optional<size_t> idx = find_var(name);
+  char **env_array = active_array();
+  cpp::optional<size_t> idx = find_var_in_array(env_array, name);
 
   // If the variable exists and we're not overwriting, do nothing.
   if (idx.has_value() && !overwrite)
     return 0;
 
+  cpp::optional<size_t> total_len =
+      compute_env_entry_size(name.size(), value.size());
+  if (!total_len.has_value())
+    return -1;
+
+  // Allocate the new "name=value" string before growing storage so an
+  // allocation failure leaves the environment unchanged.
+  auto new_string = make_unique_for_overwrite<char[]>(*total_len);
+  if (!new_string)
+    return -1;
+
   // Ensure we have capacity. If the variable doesn't exist, we need one
   // more slot.
-  size_t count = count_env_entries(active_array());
+  size_t count = count_env_entries(env_array);
   size_t needed = idx.has_value() ? count : count + 1;
   if (!ensure_capacity(count, needed))
     return -1;
 
-  // Build the "name=value" string.
-  size_t name_len = name.size();
-  size_t value_len = value.size();
-  size_t total_len = name_len + 1 + value_len + 1; // name + '=' + value + '\0'
-
-  auto new_string = make_unique_for_overwrite<char[]>(total_len);
-  if (!new_string)
-    return -1;
-
-  inline_memcpy(new_string.get(), name.data(), name_len);
-  new_string[name_len] = '=';
-  inline_memcpy(new_string.get() + name_len + 1, value.data(), value_len);
-  new_string[name_len + 1 + value_len] = '\0';
+  inline_memcpy(new_string.get(), name.data(), name.size());
+  new_string[name.size()] = '=';
+  inline_memcpy(new_string.get() + name.size() + 1, value.data(), value.size());
+  new_string[name.size() + 1 + value.size()] = '\0';
 
   if (idx.has_value()) {
     // Replace existing variable. Free old string if we own it.
@@ -205,13 +214,14 @@ int EnvironmentManager::set(cpp::string_view name, cpp::string_view value,
 }
 
 int EnvironmentManager::unset(cpp::string_view name) {
-  cpp::optional<size_t> idx = find_var(name);
+  char **env_array = active_array();
+  cpp::optional<size_t> idx = find_var_in_array(env_array, name);
   if (!idx.has_value())
     return 0; // Variable not found; POSIX defines this as success.
 
   // Transition to managed storage so we can modify the array and track
   // ownership correctly.
-  size_t count = count_env_entries(active_array());
+  size_t count = count_env_entries(env_array);
   if (!ensure_capacity(count, count))
     return -1;
 
@@ -233,7 +243,7 @@ int EnvironmentManager::unset(cpp::string_view name) {
     storage[count] = nullptr;
     ownership[count].allocated_by_us = false;
 
-    idx = find_var(name);
+    idx = find_var_in_array(storage, name);
   }
 
   return 0;
@@ -249,9 +259,10 @@ int EnvironmentManager::put(char *string) {
 
   cpp::string_view name = sv.substr(0, eq_pos);
 
-  cpp::optional<size_t> idx = find_var(name);
+  char **env_array = active_array();
+  cpp::optional<size_t> idx = find_var_in_array(env_array, name);
 
-  size_t count = count_env_entries(active_array());
+  size_t count = count_env_entries(env_array);
   size_t needed = idx.has_value() ? count : count + 1;
   if (!ensure_capacity(count, needed))
     return -1;
