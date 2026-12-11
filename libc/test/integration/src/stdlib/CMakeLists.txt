@@ -65,11 +65,10 @@ if(${LIBC_TARGET_OS} STREQUAL "linux")
     SRCS
       unsetenv_test.cpp
     DEPENDS
-      libc.src.__support.alloc_checker
+      libc.src.__support.CPP.string_view
       libc.src.stdlib.getenv
       libc.src.stdlib.setenv
       libc.src.stdlib.unsetenv
-      libc.src.string.memory_utils.inline_memcpy
       libc.src.unistd.environ
   )
 
@@ -81,6 +80,7 @@ if(${LIBC_TARGET_OS} STREQUAL "linux")
       environ_test.cpp
     DEPENDS
       libc.src.stdlib.getenv
+      libc.src.stdlib.putenv
       libc.src.stdlib.setenv
       libc.src.stdlib.unsetenv
       libc.src.unistd.environ

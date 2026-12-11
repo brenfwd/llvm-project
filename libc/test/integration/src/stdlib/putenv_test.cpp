@@ -130,5 +130,20 @@ TEST_MAIN() {
     ASSERT_FALSE(found);
   }
 
+  // Test: putenv(environ[i]) on an external array is a no-op without mutating
+  // environ.
+  {
+    char **saved_environ = LIBC_NAMESPACE::environ;
+    char ext_entry[] = "EXT_PUT_NOOP=same";
+    char *ext_env[] = {ext_entry, nullptr};
+    LIBC_NAMESPACE::environ = ext_env;
+
+    ASSERT_EQ(LIBC_NAMESPACE::putenv(LIBC_NAMESPACE::environ[0]), 0);
+    ASSERT_EQ(LIBC_NAMESPACE::environ, ext_env);
+    ASSERT_STREQ(LIBC_NAMESPACE::getenv("EXT_PUT_NOOP"), "same");
+
+    LIBC_NAMESPACE::environ = saved_environ;
+  }
+
   return 0;
 }

@@ -116,6 +116,12 @@ char *EnvironmentManager::get(cpp::string_view name) const {
   return env_array[*idx] + name.size() + 1;
 }
 
+void EnvironmentManager::free_if_owned(size_t idx) {
+  if (owned[idx] != nullptr && owned[idx] == storage[idx])
+    delete[] owned[idx];
+  owned[idx] = nullptr;
+}
+
 bool EnvironmentManager::ensure_capacity(size_t count, size_t needed) {
   char **env_array = active_array();
   bool is_ours = storage != nullptr && env_array == storage;
@@ -142,22 +148,22 @@ bool EnvironmentManager::ensure_capacity(size_t count, size_t needed) {
   auto new_storage = make_unique<char *[]>(new_capacity + 1);
   if (!new_storage)
     return false;
-  // All ownership entries start out as not-owned.
-  auto new_ownership = make_unique<EnvStringOwnership[]>(new_capacity + 1);
-  if (!new_ownership)
+  // All ownership entries start out as not-owned (nullptr).
+  auto new_owned = make_unique<char *[]>(new_capacity);
+  if (!new_owned)
     return false;
 
   for (size_t i = 0; i < count; ++i) {
     new_storage[i] = env_array[i];
     if (is_ours && i < capacity)
-      new_ownership[i] = ownership[i];
+      new_owned[i] = owned[i];
   }
   new_storage[count] = nullptr;
 
   delete[] storage;
-  delete[] ownership;
+  delete[] owned;
   storage = new_storage.release();
-  ownership = new_ownership.release();
+  owned = new_owned.release();
   capacity = new_capacity;
   set_active_array(storage);
 
@@ -196,18 +202,16 @@ int EnvironmentManager::set(cpp::string_view name, cpp::string_view value,
   inline_memcpy(new_string.get() + name.size() + 1, value.data(), value.size());
   new_string[name.size() + 1 + value.size()] = '\0';
 
-  if (idx.has_value()) {
-    // Replace existing variable. Free old string if we own it.
-    if (ownership[*idx].can_free())
-      delete[] storage[*idx];
+  char *raw = new_string.release();
 
-    storage[*idx] = new_string.release();
-    ownership[*idx].allocated_by_us = true;
+  if (idx.has_value()) {
+    free_if_owned(*idx);
+    storage[*idx] = raw;
+    owned[*idx] = raw;
   } else {
-    // Add new variable at the end.
-    storage[count] = new_string.release();
-    ownership[count].allocated_by_us = true;
-    storage[count + 1] = nullptr; // Maintain null terminator.
+    storage[count] = raw;
+    owned[count] = raw;
+    storage[count + 1] = nullptr;
   }
 
   return 0;
@@ -225,42 +229,50 @@ int EnvironmentManager::unset(cpp::string_view name) {
   if (!ensure_capacity(count, count))
     return -1;
 
-  // Loop to remove all instances of the variable (e.g. duplicates from execve).
-  while (idx.has_value()) {
-    size_t i = *idx;
-    if (ownership[i].can_free())
-      delete[] storage[i];
+  size_t first = *idx;
+  // storage[first] starts with a live copy of `name`. Rebind `name` to it and
+  // defer freeing it until compaction finishes so calls like
+  // `unsetenv(getenv("FOO"))` stay valid across duplicate removal.
+  char *first_owned =
+      (owned[first] != nullptr && owned[first] == storage[first]) ? owned[first]
+                                                                  : nullptr;
+  name = cpp::string_view(storage[first], name.size());
 
-    // Compact: shift remaining entries left to fill the gap.
-    // Shifting elements preserves the order of environment variables, which is
-    // desirable to maintain consistency with getenv resolution order and
-    // typical environ iteration behavior.
-    for (size_t j = i; j < count - 1; j++) {
-      storage[j] = storage[j + 1];
-      ownership[j] = ownership[j + 1];
+  // Remove all matching instances (e.g., duplicates from execve) in a single
+  // order-preserving compaction pass.
+  size_t write_idx = first;
+  for (size_t read_idx = first + 1; read_idx < count; ++read_idx) {
+    if (entry_matches(storage[read_idx], name)) {
+      free_if_owned(read_idx);
+    } else {
+      storage[write_idx] = storage[read_idx];
+      owned[write_idx] = owned[read_idx];
+      ++write_idx;
     }
-    count--;
-    storage[count] = nullptr;
-    ownership[count].allocated_by_us = false;
-
-    idx = find_var_in_array(storage, name);
+  }
+  for (size_t i = write_idx; i < count; ++i) {
+    storage[i] = nullptr;
+    owned[i] = nullptr;
   }
 
+  delete[] first_owned;
   return 0;
 }
 
 int EnvironmentManager::put(char *string) {
-  cpp::string_view sv(string);
-  size_t eq_pos = sv.find_first_of('=');
+  size_t name_len = 0;
+  while (string[name_len] != '\0' && string[name_len] != '=')
+    ++name_len;
 
+  cpp::string_view name(string, name_len);
   // No '=' found: treat as unset (POSIX behavior).
-  if (eq_pos == cpp::string_view::npos)
-    return unset(sv);
-
-  cpp::string_view name = sv.substr(0, eq_pos);
+  if (string[name_len] == '\0')
+    return unset(name);
 
   char **env_array = active_array();
   cpp::optional<size_t> idx = find_var_in_array(env_array, name);
+  if (idx.has_value() && env_array[*idx] == string)
+    return 0;
 
   size_t count = count_env_entries(env_array);
   size_t needed = idx.has_value() ? count : count + 1;
@@ -268,16 +280,11 @@ int EnvironmentManager::put(char *string) {
     return -1;
 
   if (idx.has_value()) {
-    // Replace existing variable. Free old string if we own it.
-    if (ownership[*idx].can_free())
-      delete[] storage[*idx];
-
+    free_if_owned(*idx);
     storage[*idx] = string;
-    ownership[*idx].allocated_by_us = false; // Caller owns this string.
   } else {
-    // Add new variable at the end.
     storage[count] = string;
-    ownership[count].allocated_by_us = false;
+    owned[count] = nullptr;
     storage[count + 1] = nullptr;
   }
 
@@ -288,9 +295,9 @@ int EnvironmentManager::clear() {
   // Free the pointer array, but leave the string buffers intact so that
   // existing getenv pointers remain valid.
   delete[] storage;
-  delete[] ownership;
+  delete[] owned;
   storage = nullptr;
-  ownership = nullptr;
+  owned = nullptr;
   capacity = 0;
   set_active_array(nullptr);
 

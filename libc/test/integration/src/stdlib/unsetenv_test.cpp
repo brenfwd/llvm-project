@@ -11,12 +11,10 @@
 ///
 //===----------------------------------------------------------------------===//
 
-#include "src/__support/alloc-checker.h"
-#include "src/stdlib/environ_internal.h"
+#include "src/__support/CPP/string_view.h"
 #include "src/stdlib/getenv.h"
 #include "src/stdlib/setenv.h"
 #include "src/stdlib/unsetenv.h"
-#include "src/string/memory_utils/inline_memcpy.h"
 #include "src/unistd/environ.h"
 
 #include "test/IntegrationTest/test.h"
@@ -128,45 +126,30 @@ TEST_MAIN([[maybe_unused]] int argc, [[maybe_unused]] char **argv,
 
   // Test: Unset removes all duplicate instances of a variable
   {
-    ASSERT_EQ(setenv("DUP_VAL1", "1", 1), 0);
-    ASSERT_EQ(setenv("DUP_VAL2", "2", 1), 0);
-
-    AllocChecker ac;
-    char *d1 = new (ac) char[14];
-    ASSERT_TRUE(ac);
-    const char *s1 = "DUP_VAR=first";
-    inline_memcpy(d1, s1, 14);
-
-    char *d2 = new (ac) char[15];
-    ASSERT_TRUE(ac);
-    const char *s2 = "DUP_VAR=second";
-    inline_memcpy(d2, s2, 15);
-
-    internal::EnvironmentManager &mgr =
-        internal::EnvironmentManager::get_instance();
-    char **env_array = mgr.begin();
-    size_t count = mgr.size();
-
-    size_t idx1 = count;
-    size_t idx2 = count;
-    for (size_t i = 0; i < count; ++i) {
-      cpp::string_view curr(env_array[i]);
-      if (curr.starts_with("DUP_VAL1="))
-        idx1 = i;
-      if (curr.starts_with("DUP_VAL2="))
-        idx2 = i;
-    }
-    ASSERT_TRUE(idx1 < count);
-    ASSERT_TRUE(idx2 < count);
-
-    delete[] env_array[idx1];
-    delete[] env_array[idx2];
-
-    env_array[idx1] = d1;
-    env_array[idx2] = d2;
+    char d1[] = "DUP_VAR=first";
+    char keep[] = "KEEP_VAR=stay";
+    char d2[] = "DUP_VAR=second";
+    char *dup_env[] = {d1, keep, d2, nullptr};
+    environ = dup_env;
 
     ASSERT_EQ(unsetenv("DUP_VAR"), 0);
-    ASSERT_TRUE(getenv("DUP_VAR") == nullptr);
+    ASSERT_EQ(getenv("DUP_VAR"), nullptr);
+    ASSERT_STREQ(getenv("KEEP_VAR"), "stay");
+
+    // Clear environ before stack-allocated `keep` leaves scope.
+    environ = nullptr;
+  }
+
+  // Test: Unsetting a variable using a pointer returned by getenv()
+  {
+    ASSERT_EQ(setenv("SELF_UNSET", "SELF_UNSET", 1), 0);
+    ASSERT_EQ(setenv("TRAILING_VAR", "tail", 1), 0);
+    char *val = getenv("SELF_UNSET");
+    ASSERT_NE(val, nullptr);
+    ASSERT_EQ(unsetenv(val), 0);
+    ASSERT_EQ(getenv("SELF_UNSET"), nullptr);
+    ASSERT_STREQ(getenv("TRAILING_VAR"), "tail");
+    ASSERT_EQ(unsetenv("TRAILING_VAR"), 0);
   }
 
   return 0;

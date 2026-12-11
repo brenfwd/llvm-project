@@ -36,25 +36,6 @@ compute_env_entry_size(size_t name_len, size_t value_len) {
   return name_len + value_len + 2;
 }
 
-// Ownership information for environment strings.
-// We need to track ownership because environment strings come from three
-// sources:
-// 1. Startup environment (from program loader) - we don't own these
-// 2. putenv() calls where caller provides the string - we don't own these
-// 3. setenv() calls where we allocate the string - we DO own these
-// Only strings we allocated can be freed when replaced or removed.
-struct EnvStringOwnership {
-  bool allocated_by_us; // True if we allocated this string (must delete).
-                        // False for startup environ or putenv strings (don't
-                        // free).
-
-  // Default: not owned by us (startup or putenv - don't free).
-  LIBC_INLINE EnvStringOwnership() : allocated_by_us(false) {}
-
-  // Returns true if this string can be safely freed.
-  LIBC_INLINE bool can_free() const { return allocated_by_us; }
-};
-
 // Centralized manager for environment variable operations.
 // This class encapsulates all state and operations related to environment
 // management, including memory management and tracking of string ownership.
@@ -66,9 +47,9 @@ class EnvironmentManager {
   // Has room for `capacity` entries plus a trailing null terminator.
   char **storage = nullptr;
 
-  // Parallel array tracking ownership of each environ string.
-  // Allocated with the same capacity as storage.
-  EnvStringOwnership *ownership = nullptr;
+  // Parallel array of length `capacity` recording string buffers allocated by
+  // set() so only manager-allocated entries are freed when replaced or removed.
+  char **owned = nullptr;
 
   // Maximum number of variable entries `storage` can hold (excluding the
   // trailing null terminator).
@@ -76,6 +57,10 @@ class EnvironmentManager {
 
   constexpr EnvironmentManager() = default;
   ~EnvironmentManager() = default;
+
+  // Free `storage[idx]` if it matches the buffer recorded in `owned[idx]`, and
+  // clear `owned[idx]`.
+  void free_if_owned(size_t idx);
 
   // Ensure managed storage has capacity for at least `needed` entries (plus the
   // trailing null terminator), copying `count` entries from the active array

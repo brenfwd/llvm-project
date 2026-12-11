@@ -120,3 +120,55 @@ TEST(LlvmLibcEnvironInternalTest, LookupRejectsEqualsAndEmbeddedNull) {
   EXPECT_EQ(const_mgr.size(), static_cast<size_t>(2));
   EXPECT_STREQ(const_mgr.get("KEY_WITH_EQ"), "first=second");
 }
+
+TEST(LlvmLibcEnvironInternalTest, ExternalReassignmentAndSelfUpdates) {
+  LIBC_NAMESPACE::internal::EnvironmentManager &mgr =
+      LIBC_NAMESPACE::internal::EnvironmentManager::get_instance();
+  const LIBC_NAMESPACE::internal::EnvironmentManager &const_mgr = mgr;
+  SavedExternalEnv saved_env;
+  LIBC_NAMESPACE::cpp::scope_exit cleanup([&] { saved_env.restore(mgr); });
+
+  ASSERT_EQ(mgr.clear(), 0);
+  ASSERT_EQ(mgr.set("MANAGED_VAR", "heap", true), 0);
+  EXPECT_STREQ(const_mgr.get("MANAGED_VAR"), "heap");
+
+  // Reassigning the external environment pointer after transitioning to
+  // managed storage updates both const readers and subsequent mutations.
+  char dup_a[] = "DUP_KEY=first";
+  char keep_entry[] = "KEEP_KEY=mid";
+  char dup_b[] = "DUP_KEY=second";
+  char *ext_env[] = {dup_a, keep_entry, dup_b, nullptr};
+  set_external_env(ext_env);
+
+  EXPECT_EQ(const_mgr.get("MANAGED_VAR"), nullptr);
+  EXPECT_EQ(const_mgr.size(), static_cast<size_t>(3));
+  EXPECT_STREQ(const_mgr.get("DUP_KEY"), "first");
+
+  // put() with an existing slot pointer is a no-op that does not reallocate.
+  ASSERT_EQ(mgr.put(ext_env[0]), 0);
+  EXPECT_EQ(const_mgr.begin(), ext_env);
+
+  // unset() removes all duplicate matches while preserving remaining order.
+  ASSERT_EQ(mgr.unset("DUP_KEY"), 0);
+  EXPECT_EQ(const_mgr.get("DUP_KEY"), nullptr);
+  EXPECT_EQ(const_mgr.size(), static_cast<size_t>(1));
+  EXPECT_STREQ(const_mgr.get("KEEP_KEY"), "mid");
+
+  // unset() with a pointer returned by get() removes the variable cleanly.
+  ASSERT_EQ(mgr.set("SELF_UNSET", "SELF_UNSET", true), 0);
+  char *self_val = const_mgr.get("SELF_UNSET");
+  ASSERT_NE(self_val, nullptr);
+  EXPECT_EQ(mgr.unset(self_val), 0);
+  EXPECT_EQ(const_mgr.get("SELF_UNSET"), nullptr);
+  EXPECT_STREQ(const_mgr.get("KEEP_KEY"), "mid");
+
+  // Reassigning to nullptr produces an empty environment that recovers on
+  // set().
+  set_external_env(nullptr);
+  EXPECT_EQ(const_mgr.size(), static_cast<size_t>(0));
+  EXPECT_EQ(const_mgr.begin(), nullptr);
+  EXPECT_EQ(const_mgr.end(), nullptr);
+  ASSERT_EQ(mgr.set("AFTER_NULL", "ok", true), 0);
+  EXPECT_EQ(const_mgr.size(), static_cast<size_t>(1));
+  EXPECT_STREQ(const_mgr.get("AFTER_NULL"), "ok");
+}
