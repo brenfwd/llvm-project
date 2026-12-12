@@ -46,6 +46,15 @@ libc_support_library(
 )
 
 libc_support_library(
+    name = "dev_t",
+    hdrs = ["dev_t.h"],
+    deps = select({
+        "//libc:full_build": ["//libc/include:llvm_libc_types_dev_t"],
+        "//conditions:default": [],
+    }),
+)
+
+libc_support_library(
     name = "div_t",
     hdrs = ["div_t.h"],
     deps = select({

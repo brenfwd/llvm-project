@@ -390,6 +390,11 @@ libc_support_library(
 )
 
 libc_support_library(
+    name = "llvm_libc_types_dev_t",
+    hdrs = ["llvm-libc-types/dev_t.h"],
+)
+
+libc_support_library(
     name = "llvm_libc_types_mode_t",
     hdrs = ["llvm-libc-types/mode_t.h"],
 )
