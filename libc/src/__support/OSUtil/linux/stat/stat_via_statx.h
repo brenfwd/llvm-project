@@ -15,6 +15,7 @@
 #define LLVM_LIBC_SRC___SUPPORT_OSUTIL_LINUX_STAT_STAT_VIA_STATX_H
 
 #include "hdr/stdint_proxy.h"
+#include "hdr/types/dev_t.h"
 #include "hdr/types/struct_stat.h"
 #include "src/__support/OSUtil/linux/stat/kernel_statx_types.h"
 #include "src/__support/OSUtil/linux/syscall_wrappers/statx.h"
@@ -22,30 +23,29 @@
 #include "src/__support/error_or.h"
 #include "src/__support/macros/config.h"
 
-// It is safe to include this kernel header as it is designed to be
-// included from user programs without causing any name pollution.
-#include <linux/kdev_t.h>
-
 namespace LIBC_NAMESPACE_DECL {
 namespace internal {
 
-/// Populates `statbuf` via a call to the `statx` syscall.
-LIBC_INLINE ErrorOr<void> stat_via_statx(int dirfd, const char *__restrict path,
-                                         int flags,
-                                         struct stat *__restrict statbuf) {
-  kernel_statx_buf xbuf;
-  ErrorOr<int> result = linux_syscalls::statx(
-      dirfd, path, flags, KERNEL_STATX_BASIC_STATS_MASK, &xbuf);
-  if (!result)
-    return Error(result.error());
+/// Encodes `(major, minor)` into 64-bit Linux `dev_t`, extending the kernel's
+/// 32-bit `new_encode_dev()` and matching LLVM-libc `makedev()`.
+LIBC_INLINE constexpr dev_t encode_dev(uint32_t major, uint32_t minor) {
+  static_assert(sizeof(dev_t) == 8, "dev_t must be 64-bit");
+  return (static_cast<dev_t>(major & 0x00000fffU) << 8) |
+         (static_cast<dev_t>(major & 0xfffff000U) << 32) |
+         (static_cast<dev_t>(minor & 0x000000ffU) << 0) |
+         (static_cast<dev_t>(minor & 0xffffff00U) << 12);
+}
 
-  statbuf->st_dev = MKDEV(xbuf.stx_dev_major, xbuf.stx_dev_minor);
+/// Populates `statbuf` from `xbuf`.
+LIBC_INLINE constexpr void statx_to_stat(const kernel_statx_buf &xbuf,
+                                         struct stat *__restrict statbuf) {
+  statbuf->st_dev = encode_dev(xbuf.stx_dev_major, xbuf.stx_dev_minor);
   statbuf->st_ino = static_cast<decltype(statbuf->st_ino)>(xbuf.stx_ino);
   statbuf->st_mode = xbuf.stx_mode;
   statbuf->st_nlink = xbuf.stx_nlink;
   statbuf->st_uid = xbuf.stx_uid;
   statbuf->st_gid = xbuf.stx_gid;
-  statbuf->st_rdev = MKDEV(xbuf.stx_rdev_major, xbuf.stx_rdev_minor);
+  statbuf->st_rdev = encode_dev(xbuf.stx_rdev_major, xbuf.stx_rdev_minor);
   statbuf->st_size = xbuf.stx_size;
   statbuf->st_atim.tv_sec = xbuf.stx_atime.tv_sec;
   statbuf->st_atim.tv_nsec = xbuf.stx_atime.tv_nsec;
@@ -56,7 +56,19 @@ LIBC_INLINE ErrorOr<void> stat_via_statx(int dirfd, const char *__restrict path,
   statbuf->st_blksize = xbuf.stx_blksize;
   statbuf->st_blocks =
       static_cast<decltype(statbuf->st_blocks)>(xbuf.stx_blocks);
+}
 
+/// Populates `statbuf` via a call to the `statx` syscall.
+LIBC_INLINE ErrorOr<void> stat_via_statx(int dirfd, const char *__restrict path,
+                                         int flags,
+                                         struct stat *__restrict statbuf) {
+  kernel_statx_buf xbuf;
+  ErrorOr<int> result = linux_syscalls::statx(
+      dirfd, path, flags, KERNEL_STATX_BASIC_STATS_MASK, &xbuf);
+  if (!result.has_value())
+    return Error(result.error());
+
+  statx_to_stat(xbuf, statbuf);
   return {};
 }
 
